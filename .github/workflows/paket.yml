@@ -1,0 +1,58 @@
+name: Paket
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  linux-portabel:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: portabel
+      - run: packaging/linux/bangun.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zionly-live-studio-linux-x86_64
+          path: dist/*
+
+  # Membuka aplikasi di layar virtual pada tiap distro, memakai arsip yang sama.
+  distro:
+    needs: linux-portabel
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: ubuntu:20.04
+            setup: apt-get update && apt-get install -y ffmpeg xvfb libgl1 libegl1 libgl1-mesa-dri libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2 procps
+          - image: ubuntu:24.04
+            setup: apt-get update && apt-get install -y ffmpeg xvfb libgl1 libegl1 libgl1-mesa-dri libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2 procps
+          - image: debian:11
+            setup: apt-get update && apt-get install -y ffmpeg xvfb libgl1 libegl1 libgl1-mesa-dri libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2 procps
+          - image: debian:12
+            setup: apt-get update && apt-get install -y ffmpeg xvfb libgl1 libegl1 libgl1-mesa-dri libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2 procps
+          - image: linuxmintd/mint22-amd64
+            setup: apt-get update && apt-get install -y ffmpeg xvfb libgl1 libegl1 libgl1-mesa-dri libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2 procps
+          - image: fedora:latest
+            setup: dnf install -y ffmpeg-free xorg-x11-server-Xvfb mesa-libGL mesa-libEGL mesa-dri-drivers libxkbcommon-x11 libXcursor libXi libXrandr procps-ng tar gzip
+          - image: archlinux:latest
+            setup: pacman -Syu --noconfirm ffmpeg xorg-server-xvfb mesa libxkbcommon-x11 libxcursor libxi libxrandr procps-ng
+          - image: cachyos/cachyos:latest
+            setup: pacman -Syu --noconfirm ffmpeg xorg-server-xvfb mesa libxkbcommon-x11 libxcursor libxi libxrandr procps-ng
+          - image: opensuse/tumbleweed
+            setup: zypper -n install ffmpeg xorg-x11-server-Xvfb Mesa-dri Mesa-libGL1 Mesa-libEGL1 libxkbcommon-x11-0 libXcursor1 libXi6 libXrandr2 procps tar gzip
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: zionly-live-studio-linux-x86_64
+          path: dist
+      - name: ${{ matrix.image }}
+        run: |
+          docker run --rm -v "$PWD:/kode:ro" "${{ matrix.image }}" sh -c '${{ matrix.setup }} && sh /kode/packaging/linux/uji-buka.sh'

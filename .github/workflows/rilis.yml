@@ -1,0 +1,36 @@
+name: Rilis
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    uses: ./.github/workflows/paket.yml
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zionly-live-studio-windows-x86_64
+          path: target/release/zionly-live-studio.exe
+
+  draf:
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: berkas
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "Zionly Live Studio $GITHUB_REF_NAME" --notes "" berkas/*
+        env:
+          GH_TOKEN: ${{ github.token }}

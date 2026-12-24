@@ -255,7 +255,22 @@ pub struct Look {
     pub brightness: f32,
     pub contrast: f32,
     pub saturation: f32,
+    /// Putaran rona dalam derajat.
+    pub hue: f32,
+    /// -1 = kebiruan, 1 = kekuningan.
+    pub warmth: f32,
+    pub sharpness: f32,
     pub chroma: Option<Chroma>,
+}
+
+impl Look {
+    /// Pengaturan yang mengubah warna, selain chroma key.
+    pub fn tone(&self) -> [f32; 5] {
+        [self.brightness, self.contrast, self.saturation, self.hue, self.warmth]
+    }
+    pub fn has_tone(&self) -> bool {
+        self.tone() != Look::default().tone()
+    }
 }
 
 impl Default for Look {
@@ -269,6 +284,9 @@ impl Default for Look {
             brightness: 0.0,
             contrast: 1.0,
             saturation: 1.0,
+            hue: 0.0,
+            warmth: 0.0,
+            sharpness: 0.0,
             chroma: None,
         }
     }

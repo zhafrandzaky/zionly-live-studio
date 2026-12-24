@@ -60,10 +60,9 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 
 | Kemampuan | Status | Catatan | Sumber |
 | --- | --- | --- | --- |
-| Kecerahan, kontras, saturasi, filter siap pakai | Diuji | | [3] |
+| Kecerahan, kontras, saturasi, rona, suhu warna, ketajaman, filter siap pakai | Diuji | Tes otomatis | [3] |
 | Green screen | Diuji | Tes otomatis | [3] |
 | Hapus latar tanpa green screen | Belum dibuat | Butuh model segmentasi yang ringan | [3] |
-| Ketajaman, rona, white balance | Belum dibuat | | [3] |
 | Efek wajah, masker, avatar | Belum dibuat | | [3] |
 
 ## Audio

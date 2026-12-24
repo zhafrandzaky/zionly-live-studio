@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 use zionly_domain::live::{Feed, LiveEvent};
-use zionly_domain::model::{Id, Item, Kind, Look, Orientation, Pose, Project, Scene, Transition};
+use zionly_domain::model::{Chroma, Id, Item, Kind, Look, Orientation, Pose, Project, Scene, Transition};
 
 pub struct VideoMsg {
     pub frame: Arc<Vec<u8>>,
@@ -117,8 +117,18 @@ pub struct Engine {
     sounds: Mutex<HashMap<PathBuf, Arc<Vec<[f32; 2]>>>>,
 }
 
+/// Hasil filter yang disimpan per sumber dan per tingkat pengecilan, supaya kedua kanvas mode dual tidak saling menimpa.
 #[derive(Default)]
-struct Prepared(HashMap<Id, (u64, u32, String, Arc<Frame>)>);
+struct Prepared(HashMap<(Id, u32), Filtered>);
+
+struct Filtered {
+    source: u64,
+    filter: Filter,
+    frame: Arc<Frame>,
+    used: bool,
+}
+
+type Filter = (Option<Chroma>, [f32; 5], f32);
 
 impl Prepared {
     fn get(&mut self, item: &Item, pose: &Pose, scale: f32, raw: Arc<Frame>) -> Arc<Frame> {
@@ -130,16 +140,22 @@ impl Prepared {
         if !needs_prepare(&raw, look, n) {
             return raw;
         }
-        let key = format!("{:?}{:?}{:?}{:?}", look.chroma, look.brightness, look.contrast, look.saturation);
-        if let Some((id, hn, k, f)) = self.0.get(&item.id)
-            && (*id, *hn) == (raw.id, n)
-            && *k == key
+        let filter = (look.chroma, look.tone(), look.sharpness);
+        if let Some(f) = self.0.get_mut(&(item.id, n))
+            && f.source == raw.id
+            && f.filter == filter
         {
-            return f.clone();
+            f.used = true;
+            return f.frame.clone();
         }
-        let f = Arc::new(prepare(&raw, look, n));
-        self.0.insert(item.id, (raw.id, n, key, f.clone()));
-        f
+        let frame = Arc::new(prepare(&raw, look, n));
+        self.0.insert((item.id, n), Filtered { source: raw.id, filter, frame: frame.clone(), used: true });
+        frame
+    }
+
+    /// Membuang hasil yang tidak dipakai sejak pemanggilan sebelumnya.
+    fn sweep(&mut self) {
+        self.0.retain(|_, f| std::mem::take(&mut f.used));
     }
 }
 
@@ -232,7 +248,7 @@ impl Engine {
             if tick.is_multiple_of(fps as u64 * 5) {
                 let exists = |id| p.scenes.iter().any(|s| s.items.iter().any(|i| i.id == id));
                 sources.forget_missing(exists);
-                prepared.0.retain(|id, _| exists(*id));
+                prepared.sweep();
                 self.thumbs.lock().retain(|id, _| p.scenes.iter().any(|s| s.id == *id));
             }
 

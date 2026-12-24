@@ -16,13 +16,13 @@ pub fn halvings(src: f32, dst: f32) -> u32 {
 }
 
 pub fn needs_prepare(f: &Frame, look: &Look, halvings: u32) -> bool {
-    halvings > 0 || !f.opaque || look.chroma.is_some() || look.brightness != 0.0 || look.contrast != 1.0 || look.saturation != 1.0
+    halvings > 0 || !f.opaque || look.chroma.is_some() || look.has_tone() || look.sharpness > 0.0
 }
 
 /// Menerapkan warna dan chroma key, lalu mengubah ke premultiplied dan mengecilkan.
 pub fn prepare(f: &Frame, look: &Look, halvings: u32) -> Frame {
     let mut data = f.data.clone();
-    let color = look.brightness != 0.0 || look.contrast != 1.0 || look.saturation != 1.0;
+    let tone = look.has_tone().then(|| Tone::new(look));
     let chroma = look.chroma.map(|c| {
         let [r, g, b] = c.color.map(|v| v as f32 / 255.0);
         (c, chroma_of(r, g, b))
@@ -30,7 +30,7 @@ pub fn prepare(f: &Frame, look: &Look, halvings: u32) -> Frame {
     data.par_chunks_mut(f.w.max(1) * 4).for_each(|row| {
         for px in row.as_chunks_mut::<4>().0 {
             let mut a = px[3] as f32 / 255.0;
-            if color || chroma.is_some() {
+            if tone.is_some() || chroma.is_some() {
                 let [mut r, mut g, mut b] = [px[0], px[1], px[2]].map(|v| v as f32 / 255.0);
                 if let Some((c, key)) = chroma {
                     let (cb, cr) = chroma_of(r, g, b);
@@ -45,11 +45,8 @@ pub fn prepare(f: &Frame, look: &Look, halvings: u32) -> Frame {
                         b -= (b - r.max(g)).max(0.0) * c.spill;
                     }
                 }
-                if color {
-                    let l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-                    for v in [&mut r, &mut g, &mut b] {
-                        *v = (l + (*v - l) * look.saturation - 0.5) * look.contrast + 0.5 + look.brightness;
-                    }
+                if let Some(t) = &tone {
+                    [r, g, b] = t.apply([r, g, b]);
                 }
                 px[0] = (r.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
                 px[1] = (g.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
@@ -68,7 +65,59 @@ pub fn prepare(f: &Frame, look: &Look, halvings: u32) -> Frame {
     for _ in 0..halvings {
         out = out.halve();
     }
-    out
+    if look.sharpness > 0.0 { sharpen(&out, look.sharpness) } else { out }
+}
+
+/// Semua pengaturan warna digabung menjadi satu perkalian matriks dan satu penjumlahan.
+struct Tone {
+    rows: [[f32; 3]; 3],
+    add: f32,
+}
+
+impl Tone {
+    fn new(l: &Look) -> Self {
+        const LUMA: [f32; 3] = [0.2126, 0.7152, 0.0722];
+        let (sin, cos) = l.hue.to_radians().sin_cos();
+        let third = 1.0f32 / 3.0;
+        let side = third.sqrt() * sin;
+        // Rona: putaran mengelilingi sumbu abu-abu, jadi abu-abu tidak berubah.
+        let (a, b, c) = (cos + third * (1.0 - cos), third * (1.0 - cos) - side, third * (1.0 - cos) + side);
+        let turn = [[a, b, c], [c, a, b], [b, c, a]];
+        let gain = [1.0 + 0.25 * l.warmth, 1.0, 1.0 - 0.25 * l.warmth];
+        let mut rows = [[0.0; 3]; 3];
+        for (i, row) in rows.iter_mut().enumerate() {
+            for (j, v) in row.iter_mut().enumerate() {
+                let hue = |k: usize| turn[k][j] * gain[j];
+                let luma: f32 = (0..3).map(|k| LUMA[k] * hue(k)).sum();
+                *v = (luma + (hue(i) - luma) * l.saturation) * l.contrast;
+            }
+        }
+        Self { rows, add: 0.5 - 0.5 * l.contrast + l.brightness }
+    }
+    #[inline]
+    fn apply(&self, [r, g, b]: [f32; 3]) -> [f32; 3] {
+        self.rows.map(|m| m[0] * r + m[1] * g + m[2] * b + self.add)
+    }
+}
+
+/// Mempertegas selisih tiap piksel dengan empat tetangganya. Alpha tidak berubah.
+fn sharpen(f: &Frame, amount: f32) -> Frame {
+    let k = (amount.clamp(0.0, 1.0) * 256.0) as i32;
+    let mut data = f.data.clone();
+    data.par_chunks_mut(f.w * 4).enumerate().filter(|(y, _)| *y > 0 && *y + 1 < f.h).for_each(|(y, row)| {
+        let line = |y: usize| &f.data[y * f.w * 4..(y + 1) * f.w * 4];
+        let (up, mid, down) = (line(y - 1), line(y), line(y + 1));
+        for i in 4..row.len().saturating_sub(4) {
+            if i % 4 == 3 {
+                continue;
+            }
+            let around = up[i] as i32 + down[i] as i32 + mid[i - 4] as i32 + mid[i + 4] as i32;
+            let sharp = mid[i] as i32 + (((4 * mid[i] as i32 - around) * k) >> 9);
+            // Warna premultiplied tidak boleh melebihi alpha.
+            row[i] = sharp.clamp(0, mid[i | 3] as i32) as u8;
+        }
+    });
+    Frame::new(f.w, f.h, data)
 }
 
 fn chroma_of(r: f32, g: f32, b: f32) -> (f32, f32) {
@@ -295,6 +344,25 @@ mod tests {
         assert_eq!(out.data[3], 0);
         assert_eq!(out.data[7], 255);
         assert_eq!(out.data[4], 224);
+    }
+
+    #[test]
+    fn tone_keeps_gray_and_turns_red_to_green() {
+        let f = Frame::new(2, 1, vec![128, 128, 128, 255, 255, 0, 0, 255]);
+        let out = prepare(&f, &Look { hue: 120.0, ..Look::default() }, 0);
+        assert!(out.data[..3].iter().all(|v| v.abs_diff(128) <= 1), "{:?}", out.data);
+        assert_eq!(pixel(&out.data, 4), [0, 255, 0, 255]);
+        let warm = prepare(&f, &Look { warmth: 1.0, ..Look::default() }, 0);
+        assert!(warm.data[0] > 150 && warm.data[2] < 105);
+    }
+
+    #[test]
+    fn sharpen_raises_edges_only() {
+        let mut data = [100, 100, 100, 255].repeat(25);
+        data[12 * 4..12 * 4 + 3].fill(140);
+        let out = sharpen(&Frame::new(5, 5, data), 1.0);
+        assert!(out.data[12 * 4] > 200 && out.data[11 * 4] < 100);
+        assert_eq!((out.data[6 * 4], out.data[12 * 4 + 3]), (100, 255));
     }
 
     #[test]

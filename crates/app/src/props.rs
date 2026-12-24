@@ -389,15 +389,18 @@ fn look(ui: &mut Ui, i: &mut Item) {
     });
     egui::CollapsingHeader::new("Filter warna").id_salt("warna").show(ui, |ui| {
         ui.horizontal_wrapped(|ui| {
-            for (name, b, c, s) in [
-                ("Asli", 0.0, 1.0, 1.0),
-                ("Cerah", 0.06, 1.08, 1.1),
-                ("Hangat pekat", 0.02, 1.18, 1.25),
-                ("Lembut", 0.05, 0.88, 0.85),
-                ("Hitam putih", 0.0, 1.1, 0.0),
+            // Kecerahan, kontras, saturasi, rona, suhu warna.
+            for (name, tone) in [
+                ("Asli", [0.0, 1.0, 1.0, 0.0, 0.0]),
+                ("Cerah", [0.06, 1.08, 1.1, 0.0, 0.0]),
+                ("Hangat", [0.02, 1.05, 1.1, 0.0, 0.35]),
+                ("Sejuk", [0.02, 1.05, 1.0, 0.0, -0.3]),
+                ("Pekat", [0.0, 1.2, 1.3, 0.0, 0.0]),
+                ("Lembut", [0.05, 0.88, 0.85, 0.0, 0.1]),
+                ("Hitam putih", [0.0, 1.1, 0.0, 0.0, 0.0]),
             ] {
-                if ui.selectable_label((l.brightness, l.contrast, l.saturation) == (b, c, s), name).clicked() {
-                    (l.brightness, l.contrast, l.saturation) = (b, c, s);
+                if ui.selectable_label(l.tone() == tone, name).clicked() {
+                    [l.brightness, l.contrast, l.saturation, l.hue, l.warmth] = tone;
                 }
             }
         });
@@ -409,6 +412,15 @@ fn look(ui: &mut Ui, i: &mut Item) {
         });
         row(ui, "Saturasi", |ui| {
             ui.add(Slider::new(&mut l.saturation, 0.0..=2.0));
+        });
+        row(ui, "Suhu warna", |ui| {
+            ui.add(Slider::new(&mut l.warmth, -1.0..=1.0)).on_hover_text("Kiri lebih biru, kanan lebih kuning");
+        });
+        row(ui, "Rona", |ui| {
+            ui.add(Slider::new(&mut l.hue, -180.0..=180.0).max_decimals(0).suffix("°"));
+        });
+        row(ui, "Ketajaman", |ui| {
+            ui.add(Slider::new(&mut l.sharpness, 0.0..=1.0));
         });
     });
     egui::CollapsingHeader::new("Hapus latar warna (green screen)").id_salt("kunci").show(ui, |ui| {

@@ -1,0 +1,42 @@
+# Menguji di komputer sendiri
+
+Urutan ini memakan waktu sekitar sepuluh menit. Bila ada yang gagal, tekan **Salin laporan perangkat** di Pengaturan dan kirim bersama `aplikasi.log`.
+
+## CachyOS dan Linux lain
+
+```sh
+sudo pacman -S --needed ffmpeg gstreamer gst-plugins-base gst-plugin-pipewire
+tar xf zionly-live-studio-*-linux-x86_64.tar.gz
+cd zionly-live-studio-*/ && ./pasang.sh
+~/.local/bin/zionly-live-studio --periksa
+```
+
+Untuk distro lain, nama paketnya ada di [README](../README.md).
+
+## Windows
+
+```bat
+winget install Gyan.FFmpeg
+```
+
+Tutup dan buka lagi Terminal, lalu buka `zionly-live-studio.exe`.
+
+## Yang perlu dicoba
+
+1. **Panduan awal.** Pilih Dual dan Main game. Pilih kamera dan mikrofon, lalu jalankan uji performa.
+2. **Gambar.** Kamera dan layar muncul di kedua kanvas. Di Wayland, dialog sistem meminta memilih layar.
+3. **Sunting.** Pindah, ubah ukuran, putar, dan potong (Ctrl sambil menarik sisi) sebuah sumber. Tekan Ctrl+Z.
+4. **Suara.** Level mikrofon bergerak saat bicara, dan level Suara komputer bergerak saat memutar musik.
+5. **Gift.** Panel LIVE, Lainnya, Kirim kejadian uji, Gift Rose. Alert dan panel menampilkan mawar dengan nama Rose.
+6. **Jendela mengambang.** Tekan ikon jendela di panel LIVE, geser, lalu ubah latarnya lewat Atur.
+7. **Rekam.** Rekam 30 detik, hentikan, lalu putar hasilnya di folder Zionly.
+8. **LIVE.** Bila akun punya akses, mulai LIVE dan sambungkan chat. Ini bagian yang paling perlu dicoba, karena belum pernah diuji dengan TikTok sungguhan.
+
+## Sudah diuji di mana
+
+| Lingkungan | Yang diuji |
+| --- | --- |
+| Ubuntu 24.04, X11, tanpa GPU | Semua tes otomatis, antarmuka, rekam, siaran RTMP lokal |
+| Ubuntu 24.04, Wayland (sway), tanpa GPU | Antarmuka dan tangkapan lewat portal tiruan |
+
+Belum diuji: KDE dan GNOME di Wayland, kamera, encoder GPU, Windows dengan layar, dan LIVE TikTok sungguhan.
