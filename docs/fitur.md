@@ -21,20 +21,22 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 | Isi server dan stream key sendiri | Diuji | Ke server RTMP lokal | [7] |
 | Judul, topik, dan sampul LIVE | Dibatasi TikTok | Diisi di halaman TikTok | [1], [3] |
 | Impor susunan dari aplikasi lain | Belum dibuat | | [3] |
-| Ringkasan setelah LIVE | Belum diuji | Durasi, penonton terbanyak, suka, pengikut, koin, frame hilang | [2] |
+| Ringkasan setelah LIVE | Diuji | Durasi, penonton terbanyak, suka, pengikut, koin, frame hilang | [2] |
 
 ## Adegan dan kanvas
 
 | Kemampuan | Status | Catatan | Sumber |
 | --- | --- | --- | --- |
-| Banyak adegan, ganti nama, gandakan, urutkan, hapus | Belum diuji | Pindah adegan sudah diuji | [1], [4] |
+| Banyak adegan, ganti nama, gandakan, urutkan, hapus | Diuji | Lewat klik kanan pada adegan | [1], [4] |
 | Templat adegan | Diuji | Ngobrol, game, dua kamera, jeda, kosong | [3] |
 | Transisi langsung, memudar, bergeser | Diuji | Tes otomatis | [4] |
 | Kanvas potret dan lanskap | Diuji | | [1], [5] |
 | Mode dual dengan tata letak terpisah | Diuji | Rekam dua berkas; siaran kedua butuh key sendiri | [5] |
 | Satu LIVE yang tampil di dua orientasi | Dibatasi TikTok | Hanya lewat aplikasi TikTok | [5] |
 | Pindah, ubah ukuran, putar, potong, tempel ke tepi | Diuji | | [1], [4] |
-| Salin, tempel, kunci, sembunyikan, cermin, muat, penuhi | Belum diuji | Cermin diuji lewat tes otomatis | [4] |
+| Salin, tempel, dan gandakan sumber | Diuji | Juga antar adegan | [4] |
+| Kunci, sembunyikan, cermin | Diuji | Cermin lewat tes otomatis | [4] |
+| Muat dan penuhi kanvas | Belum diuji | | [4] |
 | Batalkan dan ulangi | Diuji | 60 langkah | |
 | Panduan wilayah LIVE dan Untuk Anda | Diuji | Perkiraan, bukan ukuran resmi | [3] |
 | Efek fokus dan pindah kamera otomatis | Belum dibuat | | [3] |
@@ -46,7 +48,7 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 | Kamera dan capture card | Belum diuji | Tidak ada kamera di mesin uji | [1], [4] |
 | Layar di X11 | Diuji | | [1] |
 | Layar dan jendela di Wayland | Diuji | Dengan portal tiruan dan PipeWire asli. Dialog KDE dan GNOME belum dicoba | |
-| Jendela di X11 | Belum diuji | | [1] |
+| Jendela di X11 | Diuji | | [1] |
 | Layar dan jendela di Windows | Belum diuji | | [1] |
 | Game layar penuh eksklusif | Belum dibuat | Pakai mode borderless | [4] |
 | Gambar dan video, ulang, suara | Diuji | Tes otomatis | [1] |
@@ -83,7 +85,8 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 | Jendela mengambang, tembus pandang, selalu di atas | Diuji | Di X11. Wayland membatasi "selalu di atas" | [2] |
 | Klik tembus ke game | Belum diuji | | [2] |
 | Nama asli, koin, jumlah, dan pengirim gift | Diuji | Dengan kejadian uji | [2] |
-| Gambar dan suara sendiri per gift | Belum diuji | | [2] |
+| Gambar sendiri per gift | Diuji | Dengan kejadian uji | [2] |
+| Suara sendiri per gift | Belum diuji | | [2] |
 | Alert, kotak chat, target, peringkat | Diuji | Tes otomatis dan kejadian uji | [1], [2] |
 | Hitung mundur dan jam | Diuji | Tes otomatis | [1] |
 | Polling lewat nomor di chat | Diuji | Tes otomatis | [2] |
@@ -104,7 +107,7 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 | Encoder NVIDIA, AMD, Intel, VA-API, Media Foundation | Belum diuji | Tidak ada GPU di mesin uji. Yang gagal otomatis dilewati | [4] |
 | HEVC | Belum dibuat | | [4] |
 | Status CPU, memori, bitrate, frame hilang | Diuji | | [4] |
-| Pintasan global | Belum diuji | | [4] |
+| Pintasan global | Diuji | Di X11 saat jendela lain aktif. Di Wayland bergantung pada desktopnya | [4] |
 | Sorotan dan putar ulang | Belum dibuat | | [2] |
 
 ## Gambar gift

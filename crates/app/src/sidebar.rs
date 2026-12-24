@@ -93,7 +93,7 @@ fn scenes(app: &mut App, ui: &mut Ui, p: &mut Project) {
             p.active = s.id;
             app.selected = None;
         }
-        resp.context_menu(|ui| {
+        theme::stay_open_context_menu(&resp, |ui| {
             let mut name = s.name.clone();
             if ui.add(egui::TextEdit::singleline(&mut name).char_limit(40)).changed() {
                 todo = Some(Do::Rename(s.id, name));
@@ -199,7 +199,7 @@ fn sources(app: &mut App, ui: &mut Ui, p: &mut Project) {
             app.selected = Some(i.id);
             app.tab = crate::app::Tab::Props;
         }
-        resp.context_menu(|ui| {
+        theme::stay_open_context_menu(&resp, |ui| {
             ui.add(egui::TextEdit::singleline(&mut i.name).char_limit(40));
             if n + 1 < len && ui.button("Majukan ke depan").clicked() {
                 swap = Some((n, n + 1));

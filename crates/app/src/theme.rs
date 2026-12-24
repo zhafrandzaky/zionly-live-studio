@@ -1,5 +1,9 @@
 //! Warna, huruf, dan ukuran. Nilainya dijelaskan di DESIGN.md.
 use eframe::egui::{self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Margin, Stroke, TextStyle, Vec2};
+use eframe::egui::{
+    PopupCloseBehavior,
+    containers::menu::{MenuButton, MenuConfig},
+};
 use std::sync::Arc;
 
 pub const BASE: Color32 = Color32::from_rgb(18, 23, 27);
@@ -79,4 +83,16 @@ fn style(s: &mut egui::Style) {
     // Fokus papan ketik harus terlihat.
     v.widgets.hovered.bg_stroke = Stroke::new(1.0, MUTED);
     v.widgets.active.bg_stroke = Stroke::new(1.0, ACCENT);
+}
+
+/// Menu yang tetap terbuka saat isinya diklik, supaya slider dan centang bisa diatur berturut-turut.
+/// Tombol yang harus menutup menu memanggil `ui.close()`.
+pub fn stay_open_menu(ui: &mut egui::Ui, label: &str, body: impl FnOnce(&mut egui::Ui)) {
+    let config = MenuConfig::new().close_behavior(PopupCloseBehavior::CloseOnClickOutside);
+    MenuButton::new(label).config(config).ui(ui, body);
+}
+
+/// Menu klik kanan yang tetap terbuka saat isinya diklik, supaya nama di dalamnya bisa diketik.
+pub fn stay_open_context_menu(resp: &egui::Response, body: impl FnOnce(&mut egui::Ui)) {
+    egui::Popup::context_menu(resp).close_behavior(PopupCloseBehavior::CloseOnClickOutside).show(body);
 }

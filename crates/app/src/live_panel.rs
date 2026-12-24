@@ -119,7 +119,7 @@ pub fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
             ui.selectable_value(&mut app.filter, f, name);
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.menu_button("Lainnya", |ui| {
+            theme::stay_open_menu(ui, "Lainnya", |ui| {
                 let c = &mut p.settings.chat;
                 ui.checkbox(&mut c.show_joins, "Tampilkan yang bergabung");
                 ui.checkbox(&mut c.show_likes, "Tampilkan suka");
@@ -270,7 +270,7 @@ pub fn floating(app: &mut App, ctx: &egui::Context, p: &mut Project) {
                     if icons::button(ui, Icon::Close, "Kembalikan ke jendela utama").clicked() {
                         c.floating = false;
                     }
-                    ui.menu_button("Atur", |ui| {
+                    theme::stay_open_menu(ui, "Atur", |ui| {
                         ui.add(
                             egui::Slider::new(&mut c.float_opacity, 0.0..=1.0)
                                 .text("Latar")
