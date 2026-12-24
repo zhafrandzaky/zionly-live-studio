@@ -10,14 +10,20 @@ Zionly bukan produk TikTok dan tidak berafiliasi dengan TikTok. Logo, ikon, gamb
 
 ## Yang bisa dilakukan
 
-- Adegan dengan templat, transisi memudar atau bergeser, dan potret kecil
+- Adegan dengan templat, transisi, pergantian otomatis, dan impor dari OBS Studio
 - Kamera, capture card, layar, jendela, gambar, video, teks, warna, dan halaman web
+- Layar, kamera, dan suara ponsel Android lewat USB, serta kamera jaringan (RTSP, HTTP, RTMP, SRT)
 - Alert gift dan pengikut baru, kotak chat, target, peringkat gift, polling chat, hitung mundur, dan jam
 - Pindah, ubah ukuran, potong, dan putar langsung di pratinjau; filter warna dan green screen
-- Audio mixer dengan peredam bising, tunda suara, mono, dan pantauan di headphone
+- Hapus atau buramkan latar kamera tanpa green screen
+- Efek wajah, masker, dan avatar yang mengikuti kepala
+- Efek dinamis: fokus, sorot, zoom sekejap, dan getar
+- Audio mixer dengan peredam bising dan gema, tunda suara, mono, dan pantauan di headphone
 - Mode dual: kanvas potret dan lanskap aktif bersamaan dengan tata letak masing-masing
 - Panel chat dan gift, dan jendela chat mengambang yang bisa tembus pandang
-- Rekam MP4 dan siaran RTMP atau RTMPS yang menyambung ulang sendiri
+- Putar ulang momen terakhir, juga otomatis saat ada gift besar
+- Kamera virtual untuk aplikasi rapat dan aplikasi lain
+- Rekam MP4 (H.264 atau HEVC) dan siaran RTMP atau RTMPS yang menyambung ulang sendiri
 - Encoder NVIDIA, AMD, Intel, VA-API, Media Foundation, atau x264
 
 Daftar lengkap beserta status ujinya ada di [docs/fitur.md](docs/fitur.md).
@@ -44,6 +50,13 @@ Paket yang perlu ada:
 Chrome, Chromium, Edge, atau Brave dibutuhkan untuk sumber halaman web, chat LIVE, dan pengambilan stream key. Fitur lain berjalan tanpa peramban. Chromium versi Snap dan Flatpak tidak bisa dipakai karena dibatasi dari folder data aplikasi.
 
 Pengguna Arch juga bisa membangun paketnya sendiri dengan `cd packaging/arch && makepkg -si`.
+
+### Tambahan yang hanya dibutuhkan fitur tertentu
+
+| Fitur | Linux | Windows |
+| --- | --- | --- |
+| Ponsel Android | `android-tools` di Arch dan Fedora, `adb` di Ubuntu, Mint, dan Debian | `winget install Google.PlatformTools` |
+| Kamera virtual | `v4l2loopback-dkms`, lalu `sudo modprobe v4l2loopback exclusive_caps=1 card_label="Kamera Zionly"` | OBS Studio terpasang beserta kamera virtualnya |
 
 ### Wayland
 

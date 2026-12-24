@@ -30,7 +30,12 @@ Tutup dan buka lagi Terminal, lalu buka `zionly-live-studio.exe`.
 5. **Gift.** Di panel LIVE, buka ikon pengaturan chat. Di bagian Coba alert, tulis nama gift lalu tekan Kirim. Alert, kotak chat, dan panel menampilkan gambar dan nama gift itu.
 6. **Jendela mengambang.** Tekan ikon jendela di panel LIVE, geser, lalu ubah latarnya lewat Atur.
 7. **Rekam.** Rekam 30 detik, hentikan, lalu putar hasilnya di folder Zionly.
-8. **LIVE.** Bila akun punya akses, mulai LIVE dan sambungkan chat. Ini bagian yang paling perlu dicoba, karena belum pernah diuji dengan TikTok sungguhan.
+8. **Latar dan wajah.** Di pengaturan kamera, coba Latar kamera lalu Efek wajah. Masker harus mengikuti kepala.
+9. **Efek dinamis.** Tekan Ctrl+Alt+F untuk memperbesar kamera, lalu tekan lagi untuk kembali.
+10. **Putar ulang.** Nyalakan di Pengaturan, tunggu satu menit, lalu tekan Ulang.
+11. **Ponsel Android**, bila ada. Pasang `adb`, aktifkan Debugging USB di ponsel, sambungkan kabel, lalu tambahkan sumber Ponsel Android.
+12. **Kamera virtual**, bila perlu. Nyalakan lewat ikon kamera di atas pratinjau, lalu pilih kameranya di aplikasi lain.
+13. **LIVE.** Bila akun punya akses, mulai LIVE dan sambungkan chat. Ini bagian yang paling perlu dicoba, karena belum pernah diuji dengan TikTok sungguhan.
 
 ## Sudah diuji di mana
 
@@ -42,4 +47,4 @@ Tutup dan buka lagi Terminal, lalu buka `zionly-live-studio.exe`.
 | FFmpeg 4.2, 6.1, dan 9.1 di Ubuntu 24.04 | Rekam potret dan lanskap bersamaan, siaran RTMP lokal, sambung ulang |
 | Ubuntu 24.04, Wayland (sway), tanpa GPU | Antarmuka dan tangkapan lewat portal tiruan |
 
-Belum diuji: KDE dan GNOME di Wayland, kamera, encoder GPU, laptop Windows sungguhan, dan LIVE TikTok sungguhan.
+Belum diuji: KDE dan GNOME di Wayland, kamera, ponsel Android sungguhan, kamera virtual di aplikasi lain, encoder GPU, laptop Windows sungguhan, dan LIVE TikTok sungguhan.

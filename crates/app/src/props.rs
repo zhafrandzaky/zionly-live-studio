@@ -461,6 +461,10 @@ pub fn file(ui: &mut Ui, path: &mut std::path::PathBuf, kind: &str, ext: &[&str]
     }
 }
 
+fn percent(ui: &mut Ui, value: &mut f32) -> egui::Response {
+    ui.add(Slider::new(value, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)))
+}
+
 fn face(ui: &mut Ui, look: &mut Option<FaceLook>) {
     let mut on = look.is_some();
     if ui.checkbox(&mut on, "Aktif").changed() {
@@ -487,7 +491,7 @@ fn face(ui: &mut Ui, look: &mut Option<FaceLook>) {
         (&mut f.lips, "Warna bibir"),
     ] {
         row(ui, name, |ui| {
-            ui.add(Slider::new(value, 0.0..=1.0));
+            percent(ui, value);
         });
     }
     if f.lips > 0.0 {
@@ -509,10 +513,10 @@ fn look(ui: &mut Ui, i: &mut Item) {
     let l = &mut i.look;
     section(ui, "Tampilan");
     row(ui, "Kejelasan", |ui| {
-        ui.add(Slider::new(&mut l.opacity, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)));
+        percent(ui, &mut l.opacity);
     });
     row(ui, "Sudut bulat", |ui| {
-        ui.add(Slider::new(&mut l.radius, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)));
+        percent(ui, &mut l.radius);
     });
     ui.horizontal(|ui| {
         ui.checkbox(&mut l.flip_h, "Cermin");
@@ -545,22 +549,22 @@ fn look(ui: &mut Ui, i: &mut Item) {
             }
         });
         row(ui, "Kecerahan", |ui| {
-            ui.add(Slider::new(&mut l.brightness, -0.5..=0.5));
+            ui.add(Slider::new(&mut l.brightness, -0.5..=0.5).max_decimals(2));
         });
         row(ui, "Kontras", |ui| {
-            ui.add(Slider::new(&mut l.contrast, 0.0..=2.0));
+            ui.add(Slider::new(&mut l.contrast, 0.0..=2.0).max_decimals(2));
         });
         row(ui, "Saturasi", |ui| {
-            ui.add(Slider::new(&mut l.saturation, 0.0..=2.0));
+            ui.add(Slider::new(&mut l.saturation, 0.0..=2.0).max_decimals(2));
         });
         row(ui, "Suhu warna", |ui| {
-            ui.add(Slider::new(&mut l.warmth, -1.0..=1.0)).on_hover_text("Kiri lebih biru, kanan lebih kuning");
+            ui.add(Slider::new(&mut l.warmth, -1.0..=1.0).max_decimals(2)).on_hover_text("Kiri lebih biru, kanan lebih kuning");
         });
         row(ui, "Rona", |ui| {
             ui.add(Slider::new(&mut l.hue, -180.0..=180.0).max_decimals(0).suffix("°"));
         });
         row(ui, "Ketajaman", |ui| {
-            ui.add(Slider::new(&mut l.sharpness, 0.0..=1.0));
+            percent(ui, &mut l.sharpness);
         });
     });
     egui::CollapsingHeader::new("Latar kamera").id_salt("latar").show(ui, |ui| {
@@ -575,7 +579,7 @@ fn look(ui: &mut Ui, i: &mut Item) {
         if let Some(b) = &mut l.backdrop {
             if b.mode == BackdropMode::Blur {
                 row(ui, "Kekuatan", |ui| {
-                    ui.add(Slider::new(&mut b.blur, 0.0..=1.0));
+                    percent(ui, &mut b.blur);
                 });
             }
             row(ui, "Tepi", |ui| {
@@ -605,7 +609,7 @@ fn look(ui: &mut Ui, i: &mut Item) {
                 ui.add(Slider::new(&mut c.softness, 0.0..=0.4));
             });
             row(ui, "Pantulan", |ui| {
-                ui.add(Slider::new(&mut c.spill, 0.0..=1.0));
+                percent(ui, &mut c.spill);
             });
         }
     });
