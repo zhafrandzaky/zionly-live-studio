@@ -1,10 +1,13 @@
 //! Menemukan dan menjalankan FFmpeg, serta memilih encoder.
-use parking_lot::{Mutex, RwLock};
+use parking_lot::{Condvar, Mutex, RwLock};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
+use std::time::Duration;
 
 static PATH: RwLock<Option<PathBuf>> = RwLock::new(None);
+/// Bernilai true setelah pencarian pertama selesai, apa pun hasilnya.
+static SEARCHED: (Mutex<bool>, Condvar) = (Mutex::new(false), Condvar::new());
 
 pub fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
     #[allow(unused_mut)]
@@ -20,6 +23,13 @@ pub fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
 
 /// Mencari FFmpeg: pilihan pengguna, folder aplikasi, lalu PATH. Mengembalikan versinya.
 pub fn locate(custom: &str) -> Option<String> {
+    let found = search(custom);
+    *SEARCHED.0.lock() = true;
+    SEARCHED.1.notify_all();
+    found
+}
+
+fn search(custom: &str) -> Option<String> {
     let exe = format!("ffmpeg{}", std::env::consts::EXE_SUFFIX);
     let beside = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join(&exe)));
     let candidates =
@@ -43,6 +53,14 @@ fn version(path: &Path) -> Option<String> {
 
 pub fn available() -> bool {
     PATH.read().is_some()
+}
+
+/// Seperti [`available`], tetapi menunggu pencarian pertama. Sumber bisa menyala lebih dulu daripada pencarian itu.
+pub fn wait_available() -> bool {
+    let mut done = SEARCHED.0.lock();
+    SEARCHED.1.wait_while_for(&mut done, |done| !*done, Duration::from_secs(10));
+    drop(done);
+    available()
 }
 
 /// Perintah FFmpeg dengan log ringkas. Argumen selalu dikirim langsung, tanpa shell.

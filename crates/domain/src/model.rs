@@ -349,6 +349,15 @@ impl Item {
             changed = true;
         }
         if self.seen != Some(now) {
+            if self.seen.is_none() && !matches!(self.kind, Kind::Color { .. }) {
+                // Posisi dari templat baru berupa kotak; sesuaikan dengan proporsi aslinya.
+                let cover = matches!(self.kind, Kind::Camera { .. }) || self.kind.fills_canvas();
+                for p in self.pose.iter_mut().flatten() {
+                    let (kw, kh) = (p.w / now.0, p.h / now.1);
+                    let k = if cover { kw.max(kh) } else { kw.min(kh) };
+                    (p.w, p.h) = (now.0 * k, now.1 * k);
+                }
+            }
             self.seen = Some(now);
             changed = true;
         }
@@ -691,5 +700,17 @@ mod tests {
         let (lx, ly) = p.to_local(x, y);
         assert!((lx - 12.0).abs() < 1e-3 && (ly + 7.0).abs() < 1e-3);
         assert!(p.contains(x, y));
+    }
+
+    #[test]
+    fn first_size_keeps_proportions_of_template_boxes() {
+        let first = |kind| {
+            let mut i = Item::new(1, String::new(), kind);
+            i.pose[0] = Some(Pose { cx: 540.0, cy: 960.0, w: 800.0, h: 100.0, rot: 0.0 });
+            i.sync_size((400, 100), Orientation::Portrait);
+            i.pose[0].map(|p| (p.w, p.h))
+        };
+        assert_eq!(first(Kind::Text { text: String::new(), style: TextStyle::default() }), Some((400.0, 100.0)));
+        assert_eq!(first(Kind::Camera { device: String::new(), width: 1, height: 1, fps: 1 }), Some((800.0, 200.0)));
     }
 }

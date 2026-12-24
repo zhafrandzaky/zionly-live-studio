@@ -140,7 +140,7 @@ pub fn read_pnm(r: &mut impl BufRead) -> io::Result<Option<Frame>> {
             let mut rgb = vec![0; w * h * 3];
             r.read_exact(&mut rgb)?;
             let mut data = vec![255; w * h * 4];
-            for (d, s) in data.chunks_exact_mut(4).zip(rgb.chunks_exact(3)) {
+            for (d, s) in data.as_chunks_mut::<4>().0.iter_mut().zip(rgb.as_chunks::<3>().0) {
                 d[..3].copy_from_slice(s);
             }
             Ok(Some(Frame::new(w, h, data)))

@@ -298,7 +298,6 @@ fn retry(slot: &Slot, mut run: impl FnMut(usize) -> Result<()>) {
             break;
         }
         if let Err(e) = r {
-            log::warn!("sumber: {e:#}");
             slot.fail(format!("{e:#}"));
             *slot.frame.lock() = None;
         }
@@ -318,7 +317,7 @@ fn last_line(mut r: impl Read) -> String {
 }
 
 fn device(slot: &Slot, kind: &Kind, fps: u32, attempt: usize) -> Result<()> {
-    anyhow::ensure!(ffmpeg::available(), "FFmpeg belum terpasang");
+    anyhow::ensure!(ffmpeg::wait_available(), "FFmpeg belum terpasang");
     let mut kind = kind.clone();
     if let Kind::Window { id, title } = &mut kind {
         // Id jendela berganti setiap kali aplikasinya dibuka, jadi cocokkan judulnya bila perlu.
@@ -376,7 +375,7 @@ fn portal(slot: &Slot, fps: u32) -> Result<()> {
 }
 
 fn video(slot: &Arc<Slot>, path: &std::path::Path, looped: bool) -> Result<()> {
-    anyhow::ensure!(ffmpeg::available(), "FFmpeg belum terpasang");
+    anyhow::ensure!(ffmpeg::wait_available(), "FFmpeg belum terpasang");
     anyhow::ensure!(path.is_file(), "berkas tidak ditemukan");
     let name = path.to_string_lossy();
     let has_audio = ffmpeg::stderr_of(&["-i", &name]).lines().any(|l| l.contains("Stream #") && l.contains("Audio:"));

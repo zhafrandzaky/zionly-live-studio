@@ -30,7 +30,7 @@ impl Usage {
             // Di Linux setiap thread ikut terdaftar; hitung prosesnya saja.
             if p.thread_kind().is_none() && self.is_ours(*pid) {
                 cpu += p.cpu_usage();
-                memory += p.memory();
+                memory += shared_evenly(*pid).unwrap_or(p.memory());
             }
         }
         self.cpu = cpu / std::thread::available_parallelism().map_or(1.0, |n| n.get() as f32);
@@ -41,6 +41,14 @@ impl Usage {
         let me = Pid::from_u32(std::process::id());
         std::iter::successors(Some(pid), |p| self.sys.process(*p)?.parent()).take(8).any(|p| p == me)
     }
+}
+
+/// Memori proses dengan bagian yang dipakai bersama dibagi rata (PSS), dalam bita.
+/// Tanpa ini memori peramban terhitung berkali-kali. Hanya ada di Linux.
+fn shared_evenly(pid: Pid) -> Option<u64> {
+    let text = std::fs::read_to_string(format!("/proc/{pid}/smaps_rollup")).ok()?;
+    let line = text.lines().find_map(|l| l.strip_prefix("Pss:"))?;
+    Some(line.split_whitespace().next()?.parse::<u64>().ok()? * 1024)
 }
 
 /// Ringkasan perangkat dan komponen, untuk mencari sebab masalah. Tidak memuat akun atau kunci.

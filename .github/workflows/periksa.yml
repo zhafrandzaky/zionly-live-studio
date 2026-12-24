@@ -16,7 +16,7 @@ jobs:
   linux:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: cargo fmt --all --check
@@ -26,7 +26,7 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2
       - run: choco install ffmpeg -y --no-progress
       - run: cargo test --workspace --locked
@@ -34,7 +34,7 @@ jobs:
       - name: Laporan perangkat
         shell: bash
         run: ./target/release/zionly-live-studio.exe --periksa | cat
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: zionly-live-studio-windows-x86_64
           path: target/release/zionly-live-studio.exe
