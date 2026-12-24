@@ -57,7 +57,7 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 | Halaman web dan overlay lewat tautan | Diuji | Tes otomatis dengan Chrome | [1], [4] |
 | Layar ponsel Android atau iPhone | Belum dibuat | Sementara: scrcpy, lalu tangkap jendelanya | [1], [4] |
 | Kamera ponsel | Belum dibuat | Bisa lewat aplikasi kamera virtual | [4] |
-| Kamera virtual sebagai keluaran | Belum dibuat | | [4] |
+| Kamera virtual sebagai keluaran | Belum diuji | Linux lewat modul v4l2loopback, Windows lewat kamera virtual bawaan OBS Studio. Susunan datanya lulus tes otomatis, tetapi belum dicoba di aplikasi rapat | [4] |
 
 ## Gambar
 

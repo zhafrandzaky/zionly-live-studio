@@ -4,6 +4,7 @@ use crate::ffmpeg;
 use crate::sources::Proc;
 use anyhow::{Context, Result};
 use std::io::{BufReader, Write};
+use std::os::fd::AsRawFd;
 use std::process::Stdio;
 use std::sync::Arc;
 use x11rb::connection::Connection;
@@ -170,7 +171,6 @@ const GST_HELP: &str = "tangkapan layar di Wayland butuh gst-launch-1.0, GStream
 
 /// `mode`: `-v` mencetak format gambar ke stdout, `-q` membiarkan stdout untuk gambarnya saja.
 fn gst(mode: &str, fd: &std::os::fd::OwnedFd, node: u32, rest: &[&str]) -> std::process::Command {
-    use std::os::fd::AsRawFd;
     use std::os::unix::process::CommandExt;
     let raw = fd.as_raw_fd();
     let mut c = ffmpeg::command("gst-launch-1.0");

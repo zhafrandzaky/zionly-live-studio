@@ -26,6 +26,8 @@ pub struct Devices {
     pub displays: Vec<platform::Choice>,
     pub windows: Vec<platform::Choice>,
     pub audio: Vec<(AudioDevice, String)>,
+    /// Perangkat yang bisa menerima gambar Zionly sebagai kamera virtual.
+    pub camera_out: Vec<platform::Choice>,
 }
 
 type ReplayResult = Result<PathBuf, String>;
@@ -199,6 +201,7 @@ impl App {
                 displays: platform::displays(),
                 windows: platform::windows(),
                 audio: platform::audio_devices(),
+                camera_out: platform::virtual_cameras(),
             };
             *d.lock() = new;
         });
@@ -598,6 +601,9 @@ impl App {
         {
             self.toast(format!("Putar ulang berhenti: {e}"), theme::LIVE);
         }
+        if let Some(e) = self.cast.sync_camera(&self.engine, &p) {
+            self.toast(format!("Kamera virtual berhenti: {e}"), theme::LIVE);
+        }
         self.catch_moments(&p);
         while let Ok(r) = self.replays.1.try_recv() {
             match r {
@@ -698,6 +704,7 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self) {
+        self.cast.camera_on = false;
         self.cast.finish(Duration::from_secs(20));
         self.feed = None;
         self.login = None;

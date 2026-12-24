@@ -28,6 +28,8 @@ Semua masukan diubah menjadi stereo 48 kHz. Mixer bekerja per 10 ms: tunda, mono
 
 Satu proses FFmpeg per keluaran. Video masuk lewat stdin, suara lewat TCP lokal. Rekaman ditulis sebagai MP4 terfragmentasi (`*.rekam.mp4`) supaya tetap bisa dibuka bila komputer mati, lalu dirapikan menjadi `.mp4` biasa. Siaran yang terputus dicoba ulang sampai sepuluh kali.
 
+Kamera virtual memakai antrean gambar yang sama, tanpa FFmpeg dan tanpa suara. Di Linux gambarnya ditulis ke perangkat v4l2loopback. Windows hanya menerima kamera dari komponen yang terdaftar di sistem, jadi gambar dititipkan ke kamera virtual OBS Studio lewat memori bersama yang dibaca kamera itu.
+
 ## Tangkapan
 
 | Sumber | Linux X11 | Linux Wayland | Windows |

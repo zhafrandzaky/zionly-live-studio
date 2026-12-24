@@ -6,7 +6,9 @@ use zionly_domain::model::{Orientation, Project};
 use zionly_media::engine::Engine;
 use zionly_media::ffmpeg::Codec;
 use zionly_media::output::{Config, Output, State, Stats, Target};
+use zionly_media::platform;
 use zionly_media::replay::Replay;
+use zionly_media::vcam::VirtualCamera;
 
 pub struct Summary {
     pub duration: Duration,
@@ -27,10 +29,15 @@ pub struct Broadcast {
     replay: Option<(ReplayKey, Replay)>,
     /// Sebab putar ulang berhenti sendiri, supaya tidak dinyalakan berulang-ulang.
     replay_failed: Option<ReplayKey>,
+    /// Pengguna menyalakan kamera virtual. Tidak disimpan, supaya gambar tidak terkirim sendiri saat aplikasi dibuka.
+    pub camera_on: bool,
+    camera: Option<(CameraKey, VirtualCamera)>,
 }
 
 /// Semua yang menuntut penyimpanan dimulai lagi bila berubah.
 type ReplayKey = (Orientation, (usize, usize), u32, u32, u32, String, u32);
+
+type CameraKey = (Orientation, (usize, usize), u32, String);
 
 fn replay_key(p: &Project) -> ReplayKey {
     let s = &p.settings;
@@ -114,6 +121,35 @@ impl Broadcast {
         };
         self.replay = None;
         self.replay_failed = Some(key);
+        Some(error)
+    }
+
+    /// Menyamakan kamera virtual dengan pilihan pengguna dan ukuran kanvas. Mengembalikan pesan bila gagal.
+    pub fn sync_camera(&mut self, e: &Engine, p: &Project) -> Option<String> {
+        if !self.camera_on {
+            self.camera = None;
+            return None;
+        }
+        let (o, s) = (p.orientation, &p.settings);
+        let key = (o, p.canvas_px(o), s.fps, s.camera_out.clone());
+        let error = match &self.camera {
+            Some((k, c)) if *k == key => c.error()?,
+            _ => {
+                // Perangkat harus dilepas dulu sebelum dibuka lagi dengan ukuran baru.
+                self.camera = None;
+                let all = platform::virtual_cameras();
+                match all.iter().find(|c| c.id == s.camera_out).or(all.first()) {
+                    Some(c) => {
+                        let cam = VirtualCamera::start(c.id.clone(), key.1, s.fps, o, e.sinks.clone());
+                        self.camera = Some((key, cam));
+                        return None;
+                    }
+                    None => "perangkatnya tidak ditemukan".into(),
+                }
+            }
+        };
+        self.camera_on = false;
+        self.camera = None;
         Some(error)
     }
 

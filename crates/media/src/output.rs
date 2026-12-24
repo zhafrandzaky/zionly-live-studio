@@ -82,6 +82,10 @@ pub fn rtmp_url(server: &str, key: &str) -> Result<String, &'static str> {
 }
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
+/// Nomor baru untuk satu tujuan gambar dan suara.
+pub(crate) fn next_id() -> u64 {
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
 const MAX_ATTEMPTS: u32 = 10;
 
 impl Output {
@@ -227,7 +231,7 @@ fn run_once(
     let errors = BufReader::new(child.stderr.take().context("stderr")?);
     let mut child = Proc(child);
 
-    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    let id = next_id();
     let (vtx, vrx) = crossbeam_channel::bounded::<VideoMsg>(4);
     let (atx, arx) = crossbeam_channel::bounded::<AudioMsg>(500);
     let dropped0 = st.lock().dropped;

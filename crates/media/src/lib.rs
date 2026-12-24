@@ -13,6 +13,7 @@ pub mod platform;
 pub mod replay;
 pub mod sources;
 pub mod text;
+pub mod vcam;
 mod web;
 pub mod widgets;
 

@@ -2,11 +2,15 @@
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
-pub use linux::*;
+mod v4l2_camera;
+#[cfg(target_os = "linux")]
+pub use {linux::*, v4l2_camera::*};
+#[cfg(windows)]
+mod shared_camera;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub use windows::*;
+pub use {shared_camera::*, windows::*};
 
 /// Tangkapan portal desktop yang sedang berjalan. Keluarannya RGBA mentah berukuran tetap.
 pub struct Portal {

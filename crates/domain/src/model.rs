@@ -622,6 +622,8 @@ pub struct Settings {
     pub hotkeys: bool,
     /// Lama fokus dan sorot bertahan dalam detik, atau 0 sampai ditekan lagi.
     pub effect_hold: u32,
+    /// Perangkat kamera virtual pilihan pengguna. Kosong berarti yang pertama ditemukan.
+    pub camera_out: String,
     pub rotation: Rotation,
     /// Letak panel pengaturan sumber setelah digeser pengguna, dalam titik layar.
     pub props_at: Option<[f32; 2]>,
@@ -652,6 +654,7 @@ impl Default for Settings {
             chat: ChatPrefs::default(),
             hotkeys: true,
             effect_hold: 0,
+            camera_out: String::new(),
             rotation: Rotation::default(),
             props_at: None,
             x11: false,

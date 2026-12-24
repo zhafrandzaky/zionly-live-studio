@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use std::time::Instant;
 use zionly_domain::model::*;
 use zionly_media::engine::Preview;
+use zionly_media::platform;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Grab {
@@ -100,6 +101,7 @@ fn toolbar(app: &mut App, ui: &mut Ui, p: &mut Project) {
             app.remove_selected(p);
         }
         effects(app, ui, p);
+        camera_out(app, ui, p);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let name = |g| match g {
                 Guide::Off => "Tanpa panduan",
@@ -153,6 +155,38 @@ fn effects(app: &mut App, ui: &mut Ui, p: &mut Project) {
     if (focus.is_some() || light.is_some()) && ui.button("Hentikan efek").clicked() {
         app.engine.effects.lock().stop(Instant::now());
     }
+}
+
+fn camera_out(app: &mut App, ui: &mut Ui, p: &mut Project) {
+    icons::menu(ui, Icon::CameraOut, "Kamera virtual", app.cast.camera_on, |ui| {
+        ui.label(RichText::new("Kamera virtual").font(theme::bold(13.5)));
+        let about = "Tampilan Zionly bisa dipilih sebagai kamera di aplikasi lain, misalnya rapat video. Suaranya tidak ikut.";
+        ui.add(egui::Label::new(RichText::new(about).size(12.0).color(theme::MUTED)).wrap());
+        let found = app.devices.lock().camera_out.clone();
+        if found.is_empty() {
+            ui.add_space(4.0);
+            ui.add(egui::Label::new(platform::VIRTUAL_CAMERA_HELP).wrap().selectable(true));
+            if ui.button("Periksa lagi").clicked() {
+                app.refresh_devices();
+            }
+            return;
+        }
+        let at = found.iter().position(|c| c.id == p.settings.camera_out).unwrap_or(0);
+        if found.len() > 1 {
+            egui::ComboBox::from_id_salt("kamera-virtual").selected_text(&found[at].name).width(ui.available_width()).show_ui(ui, |ui| {
+                for c in &found {
+                    ui.selectable_value(&mut p.settings.camera_out, c.id.clone(), &c.name);
+                }
+            });
+        }
+        let text = if app.cast.camera_on { "Matikan" } else { "Nyalakan" };
+        if ui.button(text).clicked() {
+            app.cast.camera_on = !app.cast.camera_on;
+        }
+        if app.cast.camera_on {
+            ui.add(egui::Label::new(format!("Pilih \"{}\" di aplikasi tujuan.", found[at].name)).wrap());
+        }
+    });
 }
 
 fn canvas(app: &mut App, ui: &mut Ui, p: &mut Project, area: Rect, orient: Orientation) {

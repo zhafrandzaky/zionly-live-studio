@@ -28,7 +28,7 @@ icons! {
     Stop = "stop", Live = "live", Heart = "heart", PersonPlus = "person-plus", Users = "users", Share = "share",
     Coin = "coin", Popout = "popout", Wave = "wave", Portrait = "portrait", Landscape = "landscape", Dual = "dual",
     Fit = "fit", Fill = "fill", Flip = "flip", Warning = "warning", Undo = "undo", Redo = "redo", Key = "key", Play = "play",
-    Replay = "replay", Plug = "plug", Focus = "focus", Loop = "loop", Up = "up", Down = "down",
+    Replay = "replay", Plug = "plug", Focus = "focus", CameraOut = "camera-out", Loop = "loop", Up = "up", Down = "down",
 }
 
 #[derive(Clone, Default)]
