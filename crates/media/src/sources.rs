@@ -3,6 +3,7 @@ use crate::audio::{ChanBuf, read_f32};
 use crate::ffmpeg;
 use crate::frame::{Frame, read_pnm};
 use crate::gifts::GiftPictures;
+use crate::phone;
 use crate::platform;
 use crate::text::{TextRenderer, gradient};
 use crate::web;
@@ -77,7 +78,12 @@ impl Drop for Capture {
 /// Kunci tangkapan. Item dengan kunci sama berbagi satu perangkat, jadi satu kamera bisa dipakai di banyak adegan.
 pub fn capture_key(item: &Item) -> Option<String> {
     match &item.kind {
-        k @ (Kind::Camera { .. } | Kind::Display { .. } | Kind::Image { .. } | Kind::Web { .. }) => Some(format!("{k:?}")),
+        k @ (Kind::Camera { .. }
+        | Kind::Display { .. }
+        | Kind::Image { .. }
+        | Kind::Web { .. }
+        | Kind::Phone { .. }
+        | Kind::Network { .. }) => Some(format!("{k:?}")),
         // Judul jendela bisa berubah sendiri (misalnya tab peramban), jadi hanya id yang menentukan.
         Kind::Window { id, .. } => Some(format!("Window {id}")),
         k @ (Kind::Video { .. } | Kind::Portal { .. }) => Some(format!("{} {k:?}", item.id)),
@@ -252,7 +258,7 @@ fn local_time(seconds: bool) -> String {
     t.strftime(if seconds { "%H:%M:%S" } else { "%H:%M" }).to_string()
 }
 
-const FIT: &str = "scale=w='min(1920,iw)':h='min(1920,ih)':force_original_aspect_ratio=decrease";
+pub(crate) const FIT: &str = "scale=w='min(1920,iw)':h='min(1920,ih)':force_original_aspect_ratio=decrease";
 
 fn capture(slot: &Arc<Slot>, kind: &Kind, fps: u32) {
     match kind {
@@ -264,6 +270,8 @@ fn capture(slot: &Arc<Slot>, kind: &Kind, fps: u32) {
             let page = web::Page { url, size: (*width, *height), mute: *mute };
             retry(slot, |_| web::run(slot, &page, fps));
         }
+        Kind::Phone { device, view, sound } => retry(slot, |_| phone::run(slot, device, *view, *sound, fps)),
+        Kind::Network { url, sound } => retry(slot, |_| network(slot, url, *sound)),
         Kind::Portal { .. } => {
             if let Err(e) = portal(slot, fps) {
                 slot.fail(format!("{e:#}"));
@@ -367,12 +375,37 @@ fn portal(slot: &Slot, fps: u32) -> Result<()> {
 }
 
 fn video(slot: &Arc<Slot>, path: &std::path::Path, looped: bool) -> Result<()> {
-    anyhow::ensure!(ffmpeg::wait_available(), "FFmpeg belum terpasang");
     anyhow::ensure!(path.is_file(), "berkas tidak ditemukan");
     let name = path.to_string_lossy();
-    let has_audio = ffmpeg::stderr_of(&["-i", &name]).lines().any(|l| l.contains("Stream #") && l.contains("Audio:"));
+    play(slot, &["-re", "-stream_loop", if looped { "-1" } else { "0" }, "-i", &name], true)
+}
+
+/// Kamera atau siaran dari alamat jaringan, misalnya kamera IP dan aplikasi kamera di ponsel.
+fn network(slot: &Arc<Slot>, url: &str, sound: bool) -> Result<()> {
+    const KNOWN: [&str; 7] = ["rtsp://", "rtsps://", "http://", "https://", "rtmp://", "rtmps://", "srt://"];
+    let url = url.trim();
+    anyhow::ensure!(!url.is_empty(), "Isi alamat kameranya di pengaturan sumber");
+    let kind = KNOWN
+        .iter()
+        .find(|k| url.to_ascii_lowercase().starts_with(*k))
+        .context("Alamat harus diawali rtsp://, http://, rtmp://, atau srt://")?;
+    let mut input = vec!["-flags", "low_delay"];
+    if kind.starts_with("rtsp") {
+        // Lewat UDP, paket yang hilang membuat gambar rusak dan banyak router menahannya.
+        input.extend(["-rtsp_transport", "tcp"]);
+    }
+    input.extend(["-i", url]);
+    // Alamat bisa memuat sandi, jadi tidak ikut tampil atau tercatat.
+    play(slot, &input, sound).map_err(|e| anyhow::anyhow!("{}", format!("{e:#}").replace(url, "Kamera")))?;
+    anyhow::bail!("Kamera terputus")
+}
+
+/// Memutar gambar, dan suaranya bila ada, sampai masukannya habis.
+fn play(slot: &Arc<Slot>, input: &[&str], sound: bool) -> Result<()> {
+    anyhow::ensure!(ffmpeg::wait_available(), "FFmpeg belum terpasang");
+    let has_audio = sound && has_audio(slot, input)?;
     let mut c = ffmpeg::ffmpeg();
-    c.args(["-re", "-stream_loop", if looped { "-1" } else { "0" }, "-i"]).arg(path);
+    c.args(input);
     c.args(["-map", "0:v:0", "-vf", FIT, "-r", "30", "-pix_fmt", "rgba", "-f", "image2pipe", "-c:v", "pam", "pipe:1"]);
     if has_audio {
         let listener = TcpListener::bind("127.0.0.1:0")?;
@@ -398,6 +431,18 @@ fn video(slot: &Arc<Slot>, path: &std::path::Path, looped: bool) -> Result<()> {
     slot.release();
     anyhow::ensure!(any, "{}", err.join().unwrap_or_default());
     Ok(())
+}
+
+/// Dijalankan lewat `slot` supaya bisa dihentikan selagi menunggu alamat yang tidak menjawab.
+fn has_audio(slot: &Slot, input: &[&str]) -> Result<bool> {
+    let mut c = ffmpeg::ffmpeg();
+    let mut child = c.args(["-loglevel", "info"]).args(input).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn()?;
+    let err = child.stderr.take().context("stderr")?;
+    slot.hold(child);
+    let mut text = Vec::new();
+    BufReader::new(err).read_to_end(&mut text)?;
+    slot.release();
+    Ok(String::from_utf8_lossy(&text).lines().any(|l| l.contains("Stream #") && l.contains("Audio:")))
 }
 
 /// Menerima satu koneksi dengan batas waktu.
@@ -459,5 +504,36 @@ mod tests {
     fn time_formats() {
         assert_eq!(format_time(65), "01:05");
         assert_eq!(format_time(3661), "1:01:01");
+    }
+
+    #[test]
+    fn network_cameras_bring_picture_and_sound() {
+        use std::io::Write;
+        ffmpeg::locate("");
+        let mut c = ffmpeg::ffmpeg();
+        c.args(["-f", "lavfi", "-i", "testsrc=s=320x240:r=30", "-f", "lavfi", "-i", "sine", "-t", "1", "-c:v", "mpeg2video"]);
+        let film = c.args(["-c:a", "mp2", "-f", "mpegts", "pipe:1"]).output().unwrap().stdout;
+        assert!(!film.is_empty());
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://tamu:sandi@{}/kamera.ts", l.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for mut s in l.incoming().flatten() {
+                let film = film.clone();
+                std::thread::spawn(move || {
+                    let _ = s.read(&mut [0; 4096]);
+                    let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nConnection: close\r\n\r\n");
+                    let _ = s.write_all(&film);
+                });
+            }
+        });
+        let slot = Arc::new(Slot::default());
+        let e = network(&slot, &url, true).unwrap_err();
+        assert_eq!(e.to_string(), "Kamera terputus");
+        assert_eq!(slot.frame.lock().as_ref().map(|f| (f.w, f.h)), Some((320, 240)));
+        assert!(slot.audio.waiting() > 0, "suara kamera tidak masuk");
+        // Alamat yang salah dijelaskan tanpa membocorkan sandinya.
+        let e = network(&slot, "http://tamu:sandi@127.0.0.1:9/", false).unwrap_err().to_string();
+        assert!(!e.contains("sandi"), "{e}");
+        assert!(network(&slot, "file:///etc/passwd", false).is_err());
     }
 }

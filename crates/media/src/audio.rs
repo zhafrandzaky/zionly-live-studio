@@ -52,6 +52,10 @@ impl ChanBuf {
             }
         }
     }
+    #[cfg(test)]
+    pub fn waiting(&self) -> usize {
+        self.ring.lock().0.len()
+    }
     pub fn set_ended(&self) {
         self.ended.store(true, Ordering::Relaxed);
     }
@@ -71,6 +75,12 @@ pub fn read_f32(mut r: impl Read, buf: &ChanBuf) {
             .collect();
         buf.push(&s);
     }
+}
+
+/// Suara 16 bit dua kanal, urutan byte kecil dulu.
+pub fn stereo_s16(raw: &[u8]) -> Vec<Stereo> {
+    let one = |a, b| i16::from_le_bytes([a, b]) as f32 / 32768.0;
+    raw.as_chunks::<4>().0.iter().map(|&[a, b, c, d]| [one(a, b), one(c, d)]).collect()
 }
 
 /// Potongan audio untuk encoder. `silence` = sampel hening yang harus ditulis dulu.

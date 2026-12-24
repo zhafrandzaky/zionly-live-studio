@@ -306,6 +306,12 @@ fn add_source(app: &mut App, ui: &mut Ui, p: &mut Project) -> Next {
         if source_card(ui, Icon::Window, "Jendela atau game", "Satu aplikasi saja") {
             add = Some((None, templates::window(p)));
         }
+        if source_card(ui, Icon::Phone, "Ponsel Android", "Layar atau kamera, USB") {
+            add = Some((None, Kind::Phone { device: String::new(), view: PhoneView::Screen, sound: true }));
+        }
+        if source_card(ui, Icon::Network, "Kamera jaringan", "Kamera IP, RTSP, SRT") {
+            add = Some((None, Kind::Network { url: String::new(), sound: true }));
+        }
     });
     group_of(ui, "Media");
     ui.horizontal_wrapped(|ui| {

@@ -14,6 +14,8 @@ use zionly_domain::model::{AudioDevice, Kind};
 
 pub const FFMPEG_HELP: &str = "Pasang lewat pengelola paket, misalnya: sudo apt install ffmpeg";
 
+pub const ADB_HELP: &str = "Pasang adb lewat pengelola paket: android-tools di Arch dan Fedora, atau adb di Ubuntu, Mint, dan Debian";
+
 pub fn is_wayland() -> bool {
     std::env::var_os("WAYLAND_DISPLAY").is_some()
 }

@@ -15,7 +15,7 @@ use zionly_domain::model::*;
 use zionly_media::effects::Effect;
 use zionly_media::engine::Engine;
 use zionly_media::output::State;
-use zionly_media::{ffmpeg, platform};
+use zionly_media::{ffmpeg, phone, platform};
 use zionly_tiktok::credentials::Session;
 use zionly_tiktok::feed::Handle;
 
@@ -30,6 +30,7 @@ pub struct Devices {
     pub camera_out: Vec<platform::Choice>,
 }
 
+type Phones = Result<Vec<platform::Choice>, String>;
 type ReplayResult = Result<PathBuf, String>;
 
 pub struct App {
@@ -45,6 +46,9 @@ pub struct App {
     pub feed: Option<Handle>,
     pub login: Option<Session>,
     pub devices: Arc<parking_lot::Mutex<Devices>>,
+    /// Ponsel Android yang siap, atau alasan tidak ada yang bisa dipakai. `None` sampai dibutuhkan,
+    /// karena mencarinya menyalakan layanan `adb` di latar.
+    pub phones: Arc<parking_lot::Mutex<Option<Phones>>>,
     pub clipboard: Option<Item>,
     /// Stream key hanya ada di memori dan tidak pernah disimpan.
     pub key: String,
@@ -159,6 +163,7 @@ impl App {
             login: None,
             devices: Arc::default(),
             clipboard: None,
+            phones: Default::default(),
             key: String::new(),
             second: Default::default(),
             api_key: dialogs::load_api_key(),
@@ -204,6 +209,15 @@ impl App {
                 camera_out: platform::virtual_cameras(),
             };
             *d.lock() = new;
+        });
+    }
+
+    pub fn find_phones(&self) {
+        let list = self.phones.clone();
+        *list.lock() = Some(Err("Mencari ponsel...".into()));
+        std::thread::spawn(move || {
+            let found = phone::phones().map_err(|e| format!("{e:#}"));
+            *list.lock() = Some(found);
         });
     }
 

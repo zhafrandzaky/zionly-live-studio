@@ -2,7 +2,7 @@
 use crate::app::App;
 use crate::dialogs::Dialog;
 use crate::icons::{self, Icon};
-use crate::theme;
+use crate::{templates, theme};
 use eframe::egui::{self, Rect, RichText, ScrollArea, Sense, Slider, Ui, Vec2};
 use zionly_domain::model::*;
 use zionly_media::audio::{EFFECTS, from_db, to_db};
@@ -87,18 +87,18 @@ pub fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
                     });
                 });
             }
-            for i in p.scene_mut().items.iter_mut().filter(|i| i.visible && matches!(i.kind, Kind::Video { .. })) {
+            for i in p.scene_mut().items.iter_mut().filter(|i| i.visible && i.kind.has_sound()) {
                 strip(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.set_max_width(STRIP);
-                        title(ui, Icon::Film, &i.name);
+                        title(ui, templates::icon(&i.kind), &i.name);
                     });
                     meter(ui, level(i.id), STRIP);
                     volume(ui, &mut i.volume);
                     if icons::tinted(
                         ui,
                         if i.muted { Icon::SpeakerOff } else { Icon::Speaker },
-                        "Bisukan video",
+                        if i.muted { "Bunyikan" } else { "Bisukan" },
                         if i.muted { theme::LIVE } else { theme::TEXT },
                         i.muted,
                     )

@@ -55,8 +55,9 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 | Gambar dan video, ulang, suara | Diuji | Tes otomatis | [1] |
 | Teks, warna, gradasi | Diuji | | [1] |
 | Halaman web dan overlay lewat tautan | Diuji | Tes otomatis dengan Chrome | [1], [4] |
-| Layar ponsel Android atau iPhone | Belum dibuat | Sementara: scrcpy, lalu tangkap jendelanya | [1], [4] |
-| Kamera ponsel | Belum dibuat | Bisa lewat aplikasi kamera virtual | [4] |
+| Layar, suara, dan kamera ponsel Android lewat USB | Belum diuji | Butuh `adb` dan Debugging USB. Kamera butuh Android 12, suara Android 11. Lulus tes otomatis dengan ponsel tiruan di FFmpeg 4.2, 6.1, dan 9.1, belum dengan ponsel sungguhan | [1], [4] |
+| Kamera jaringan: RTSP, HTTP, RTMP, SRT | Diuji | Untuk kamera IP dan aplikasi kamera di Android atau iPhone. Tes otomatis lewat HTTP | [4] |
+| Layar iPhone | Tidak bisa | Protokol AirPlay dan USB Apple tidak terbuka untuk aplikasi lain. Di Linux bisa memakai UxPlay, lalu jendelanya ditangkap | [1], [4] |
 | Kamera virtual sebagai keluaran | Belum diuji | Linux lewat modul v4l2loopback, Windows lewat kamera virtual bawaan OBS Studio. Susunan datanya lulus tes otomatis, tetapi belum dicoba di aplikasi rapat | [4] |
 
 ## Gambar

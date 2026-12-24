@@ -106,6 +106,17 @@ pub enum Kind {
     Portal {
         request: u64,
     },
+    /// Ponsel Android lewat USB. Perangkat kosong berarti ponsel pertama yang tersambung.
+    Phone {
+        device: String,
+        view: PhoneView,
+        sound: bool,
+    },
+    /// Kamera IP atau aplikasi kamera yang memberi alamat RTSP, HTTP, RTMP, atau SRT.
+    Network {
+        url: String,
+        sound: bool,
+    },
     Image {
         path: PathBuf,
     },
@@ -187,6 +198,14 @@ pub enum Metric {
     Diamonds,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum PhoneView {
+    #[default]
+    Screen,
+    Back,
+    Front,
+}
+
 impl Kind {
     pub fn label(&self) -> &'static str {
         match self {
@@ -194,6 +213,8 @@ impl Kind {
             Kind::Display { .. } => "Layar",
             Kind::Window { .. } => "Jendela atau game",
             Kind::Portal { .. } => "Layar (Wayland)",
+            Kind::Phone { .. } => "Ponsel Android",
+            Kind::Network { .. } => "Kamera jaringan",
             Kind::Image { .. } => "Gambar",
             Kind::Video { .. } => "Video",
             Kind::Text { .. } => "Teks",
@@ -207,6 +228,10 @@ impl Kind {
             Kind::Ranking { .. } => "Peringkat gift",
             Kind::Poll { .. } => "Polling chat",
         }
+    }
+    /// Sumber yang membawa suaranya sendiri.
+    pub fn has_sound(&self) -> bool {
+        matches!(self, Kind::Video { .. } | Kind::Phone { sound: true, .. } | Kind::Network { sound: true, .. })
     }
     /// Ukuran di kanvas mengikuti isinya, bukan bingkai yang tetap.
     pub fn grows_with_content(&self) -> bool {
@@ -363,10 +388,17 @@ impl Item {
             && old != now
         {
             let (rw, rh) = (now.0 / old.0, now.1 / old.1);
-            for p in self.pose.iter_mut().flatten() {
+            for (o, p) in [Orientation::Portrait, Orientation::Landscape].into_iter().zip(&mut self.pose) {
+                let Some(p) = p else { continue };
                 if self.kind.grows_with_content() {
                     p.w *= rw;
                     p.h *= rh;
+                } else if matches!(self.kind, Kind::Phone { .. }) {
+                    // Ponsel yang diputar tetap mengisi bagian kanvas yang sama besar, dan kembali seperti semula.
+                    let (cw, ch) = o.size();
+                    let share = (p.w / cw).max(p.h / ch);
+                    let k = share * (cw / now.0).min(ch / now.1);
+                    (p.w, p.h) = (now.0 * k, now.1 * k);
                 } else {
                     p.h *= rh / rw;
                 }
@@ -851,6 +883,19 @@ mod tests {
         };
         assert_eq!(first(Kind::Text { text: String::new(), style: TextStyle::default() }), Some((400.0, 100.0)));
         assert_eq!(first(Kind::Camera { device: String::new(), width: 1, height: 1, fps: 1 }), Some((800.0, 200.0)));
+    }
+
+    #[test]
+    fn a_rotated_phone_keeps_its_share_of_the_canvas() {
+        let mut i = Item::new(1, String::new(), Kind::Phone { device: String::new(), view: PhoneView::Screen, sound: false });
+        i.sync_size((900, 1600), Orientation::Portrait);
+        i.fit(Orientation::Portrait, false);
+        let size = |i: &Item| i.pose[0].map(|p| (p.w.round(), p.h.round()));
+        assert_eq!(size(&i), Some((1080.0, 1920.0)));
+        i.sync_size((1600, 900), Orientation::Portrait);
+        assert_eq!(size(&i), Some((1080.0, 608.0)));
+        i.sync_size((900, 1600), Orientation::Portrait);
+        assert_eq!(size(&i), Some((1080.0, 1920.0)));
     }
 
     #[test]

@@ -445,7 +445,7 @@ impl Engine {
                 } else if s.frame.lock().is_none() {
                     waiting.push(i.id);
                 }
-                if matches!(i.kind, Kind::Video { .. }) {
+                if i.kind.has_sound() {
                     media.push(Media { id: i.id, buf: s.audio.clone(), volume: i.volume, muted: i.muted });
                 }
             }

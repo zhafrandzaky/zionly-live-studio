@@ -15,6 +15,8 @@ use zionly_domain::model::{AudioDevice, Kind};
 
 pub const FFMPEG_HELP: &str = "Buka Terminal lalu jalankan: winget install Gyan.FFmpeg, kemudian mulai ulang aplikasi";
 
+pub const ADB_HELP: &str = "Buka Terminal lalu jalankan: winget install Google.PlatformTools, kemudian mulai ulang aplikasi";
+
 pub fn is_wayland() -> bool {
     false
 }

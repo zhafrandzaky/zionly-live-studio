@@ -37,7 +37,11 @@ Kamera virtual memakai antrean gambar yang sama, tanpa FFmpeg dan tanpa suara. D
 | Layar | FFmpeg x11grab | Portal desktop, PipeWire, GStreamer | FFmpeg ddagrab, atau gdigrab |
 | Jendela | FFmpeg x11grab | Dialog portal | FFmpeg gfxcapture (FFmpeg 8.1+), atau gdigrab |
 | Kamera | v4l2 | v4l2 | DirectShow |
+| Ponsel Android | Server scrcpy lewat `adb` | sama | sama |
+| Kamera jaringan | FFmpeg | sama | sama |
 | Suara | PulseAudio atau PipeWire | sama | WASAPI |
+
+Server scrcpy (`assets/ponsel`, Apache 2.0, berkas asli rilis 4.0 dengan SHA-256 `84924bd5...3210f3a`) dikirim ke folder sementara ponsel dan berhenti saat sumbernya dihapus. Zionly hanya menerima gambar dan suara; kendali ponsel dimatikan.
 
 ## Data
 

@@ -220,6 +220,53 @@ fn content(app: &App, ui: &mut Ui, i: &mut Item, d: &Devices, fresh: Id) -> bool
                 used = true;
             }
         }
+        Kind::Phone { device, view, sound } => {
+            let found = app.phones.lock().clone();
+            match &found {
+                Some(Ok(list)) => {
+                    row(ui, "Ponsel", |ui| {
+                        // Kosong berarti ponsel pertama, jadi namanya langsung ditampilkan.
+                        let mut shown =
+                            if device.is_empty() { list.first().map(|c| c.id.clone()).unwrap_or_default() } else { device.clone() };
+                        if pick(ui, "ponsel", list, &mut shown).is_some() {
+                            *device = shown;
+                        }
+                    });
+                }
+                Some(Err(why)) => {
+                    ui.add(egui::Label::new(why).wrap().selectable(true));
+                }
+                None => app.find_phones(),
+            }
+            if ui.small_button("Cari lagi").clicked() {
+                app.find_phones();
+            }
+            row(ui, "Tampilkan", |ui| {
+                let name = |v| match v {
+                    PhoneView::Screen => "Layar",
+                    PhoneView::Back => "Kamera belakang",
+                    PhoneView::Front => "Kamera depan",
+                };
+                ComboBox::from_id_salt("tampilan-ponsel").selected_text(name(*view)).width(170.0).show_ui(ui, |ui| {
+                    for v in [PhoneView::Screen, PhoneView::Back, PhoneView::Front] {
+                        ui.selectable_value(view, v, name(v));
+                    }
+                });
+            });
+            ui.checkbox(sound, if *view == PhoneView::Screen { "Suara ponsel" } else { "Mikrofon ponsel" });
+            let about = if *view == PhoneView::Screen {
+                "Suara butuh Android 11 ke atas, dan ponselnya sendiri menjadi senyap."
+            } else {
+                "Kamera butuh Android 12 ke atas."
+            };
+            ui.add(egui::Label::new(RichText::new(about).size(12.0).color(theme::MUTED)).wrap());
+        }
+        Kind::Network { url, sound } => {
+            address(ui, url, "rtsp://192.168.1.20:8554/live");
+            ui.checkbox(sound, "Dengan suara");
+            let about = "Alamatnya ada di aplikasi kamera ponsel atau buku panduan kamera IP. Alamat ini tersimpan di berkas proyek, termasuk sandinya bila ada.";
+            ui.add(egui::Label::new(RichText::new(about).size(12.0).color(theme::MUTED)).wrap());
+        }
         Kind::Image { path } => file(ui, path, "Gambar", &["png", "jpg", "jpeg", "webp", "gif", "bmp"]),
         Kind::Video { path, looped } => {
             file(ui, path, "Video", &["mp4", "mkv", "webm", "mov", "avi", "gif"]);
@@ -239,7 +286,7 @@ fn content(app: &App, ui: &mut Ui, i: &mut Item, d: &Devices, fresh: Id) -> bool
             });
         }
         Kind::Web { url, width, height, mute } => {
-            web(ui, url);
+            address(ui, url, "https://");
             row(ui, "Ukuran", |ui| {
                 ui.add(DragValue::new(width).range(64..=1920));
                 ui.add(DragValue::new(height).range(64..=1920));
@@ -390,10 +437,10 @@ fn content(app: &App, ui: &mut Ui, i: &mut Item, d: &Devices, fresh: Id) -> bool
 }
 
 /// Alamat baru dipakai setelah selesai diketik, supaya halaman tidak dimuat di setiap huruf.
-fn web(ui: &mut Ui, url: &mut String) {
+fn address(ui: &mut Ui, url: &mut String, hint: &str) {
     let id = ui.scope_id().with("alamat");
     let mut draft = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| url.clone());
-    let r = ui.add(TextEdit::singleline(&mut draft).hint_text("https://").desired_width(f32::INFINITY));
+    let r = ui.add(TextEdit::singleline(&mut draft).hint_text(hint).desired_width(f32::INFINITY));
     if r.lost_focus() {
         draft.trim().clone_into(url);
     }
