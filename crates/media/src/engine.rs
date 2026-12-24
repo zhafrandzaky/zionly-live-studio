@@ -80,6 +80,12 @@ pub struct Preview {
     pub data: Arc<Vec<u8>>,
 }
 
+struct Canvas {
+    w: usize,
+    h: usize,
+    data: Arc<Vec<u8>>,
+}
+
 type Layers = Vec<(Arc<Frame>, Pose, Look)>;
 
 /// Kanvas satu orientasi. Gambar lama dipakai lagi selama tidak ada yang berubah.
@@ -255,11 +261,11 @@ impl Engine {
             let next = (start.elapsed().as_secs_f64() * fps as f64) as u64 + 1;
             let ticks = next.saturating_sub(tick).max(1);
             tick += ticks;
-            self.sinks.send(main, &canvas, ticks as u32);
+            self.sinks.send(main, &canvas.data, ticks as u32);
             seq += 1;
             match second {
                 Some((c, fresh)) => {
-                    self.sinks.send(main.other(), &c, ticks as u32);
+                    self.sinks.send(main.other(), &c.data, ticks as u32);
                     if fresh {
                         self.publish_preview(&p, main.other(), &c, seq, false);
                     }
@@ -284,8 +290,8 @@ impl Engine {
         moving: Option<(&Scene, f32)>,
         sources: &mut Sources,
         prepared: &mut Prepared,
-    ) -> (Arc<Vec<u8>>, bool) {
-        let (w, h) = p.canvas_px(orient);
+    ) -> (Canvas, bool) {
+        let (w, h) = self.canvas_size(p, orient);
         let scale = w as f32 / orient.size().0;
         let layers = self.collect(p.scene(), orient, scale, sources, prepared);
         let signature: Vec<_> = layers.iter().map(|(f, pose, look)| (f.id, *pose, *look)).collect();
@@ -294,7 +300,7 @@ impl Engine {
             && *s == signature
             && c.len() == w * h * 4
         {
-            return (c.clone(), false);
+            return (Canvas { w, h, data: c.clone() }, false);
         }
         let mut canvas = view.pool.take(w * h * 4);
         paint(&mut canvas, w, scale, &layers);
@@ -306,12 +312,18 @@ impl Engine {
                 Transition::Slide => slide(&mut canvas, &view.old, w, t),
                 _ => crossfade(&mut canvas, &view.old, t),
             }
-            return (view.pool.share(canvas), true);
+            return (Canvas { w, h, data: view.pool.share(canvas) }, true);
         }
         view.old = Vec::new();
-        let canvas = view.pool.share(canvas);
-        view.last = Some((signature, canvas.clone()));
-        (canvas, true)
+        let data = view.pool.share(canvas);
+        view.last = Some((signature, data.clone()));
+        (Canvas { w, h, data }, true)
+    }
+
+    /// Ukuran penuh hanya dipakai saat ada siaran atau rekaman. Untuk pratinjau, separuhnya cukup.
+    fn canvas_size(&self, p: &Project, orient: Orientation) -> (usize, usize) {
+        let (w, h) = p.canvas_px(orient);
+        if self.sinks.wants(orient) { (w, h) } else { (w / 2, h / 2) }
     }
 
     fn collect(&self, scene: &Scene, orient: Orientation, scale: f32, sources: &mut Sources, prepared: &mut Prepared) -> Layers {
@@ -358,10 +370,14 @@ impl Engine {
         *self.mixer.config.lock() = MixConfig { inputs: p.audio.clone(), media, hear_effects: p.settings.hear_effects };
     }
 
-    fn publish_preview(&self, p: &Project, orient: Orientation, canvas: &[u8], seq: u64, steady: bool) {
-        let (w, h) = p.canvas_px(orient);
+    fn publish_preview(&self, p: &Project, orient: Orientation, canvas: &Canvas, seq: u64, steady: bool) {
         // Pratinjau setengah ukuran sudah lebih tajam daripada luasnya di layar.
-        let (hw, hh, half) = halve(canvas, w, h);
+        let (hw, hh, half) = if canvas.w == p.canvas_px(orient).0 {
+            let (w, h, data) = halve(&canvas.data, canvas.w, canvas.h);
+            (w, h, Arc::new(data))
+        } else {
+            (canvas.w, canvas.h, canvas.data.clone())
+        };
         // Potret kecil cukup diperbarui sekali per detik.
         let due = self.thumbs.lock().get(&p.active).is_none_or(|t| t.at.elapsed() > Duration::from_secs(1));
         if steady && due {
@@ -369,7 +385,7 @@ impl Engine {
             let (tw, th, t) = halve(&t, tw, th);
             self.thumbs.lock().insert(p.active, Preview { seq, at: Instant::now(), w: tw, h: th, data: Arc::new(t) });
         }
-        self.preview.lock()[orient.index()] = Some(Preview { seq, at: Instant::now(), w: hw, h: hh, data: Arc::new(half) });
+        self.preview.lock()[orient.index()] = Some(Preview { seq, at: Instant::now(), w: hw, h: hh, data: half });
     }
 }
 

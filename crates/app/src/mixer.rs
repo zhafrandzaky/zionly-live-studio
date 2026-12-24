@@ -37,7 +37,7 @@ const STRIP: f32 = 190.0;
 fn strip(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
     egui::Frame::new().fill(theme::RAISED).corner_radius(9).inner_margin(10).show(ui, |ui| {
         ui.set_width(STRIP);
-        ui.set_height(100.0);
+        ui.set_height(112.0);
         ui.vertical(body);
     });
 }

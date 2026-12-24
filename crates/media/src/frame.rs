@@ -145,6 +145,10 @@ impl Pool {
         if let Some(i) = self.0.iter_mut().position(|a| Arc::get_mut(a).is_some())
             && let Some(mut v) = Arc::into_inner(self.0.swap_remove(i))
         {
+            // Lepaskan memori yang tersisa dari ukuran kanvas sebelumnya.
+            if v.capacity() > len * 2 {
+                return vec![0; len];
+            }
             v.resize(len, 0);
             return v;
         }

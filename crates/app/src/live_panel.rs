@@ -76,10 +76,11 @@ pub fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
         _ => {
             ui.label("Tampilkan chat dan gift dari LIVE Anda di sini.");
             let mut go = false;
-            ui.horizontal(|ui| {
-                let r = ui.add(TextEdit::singleline(&mut c.user).hint_text("@namapengguna").desired_width(ui.available_width() - 104.0));
-                go = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                go |= ui.button("Sambungkan").clicked();
+            let size = [ui.available_width(), 30.0].into();
+            ui.allocate_ui_with_layout(size, egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                go = ui.button("Sambungkan").clicked();
+                let r = ui.add(TextEdit::singleline(&mut c.user).hint_text("@namapengguna").desired_width(f32::INFINITY));
+                go |= r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             });
             ui.horizontal(|ui| {
                 ui.selectable_value(&mut c.source, FeedKind::Page, "Halaman LIVE")

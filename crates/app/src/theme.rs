@@ -6,6 +6,7 @@ pub const BASE: Color32 = Color32::from_rgb(18, 23, 27);
 pub const PANEL: Color32 = Color32::from_rgb(25, 32, 38);
 pub const RAISED: Color32 = Color32::from_rgb(35, 44, 51);
 pub const HOVER: Color32 = Color32::from_rgb(46, 57, 65);
+pub const TRACK: Color32 = Color32::from_rgb(70, 85, 95);
 pub const LINE: Color32 = Color32::from_rgb(45, 56, 64);
 pub const TEXT: Color32 = Color32::from_rgb(233, 238, 240);
 pub const MUTED: Color32 = Color32::from_rgb(154, 170, 179);
@@ -50,6 +51,7 @@ fn style(s: &mut egui::Style) {
     s.spacing.window_margin = Margin::same(18);
     s.spacing.slider_width = 130.0;
     let v = &mut s.visuals;
+    v.slider_trailing_fill = true;
     v.panel_fill = PANEL;
     v.window_fill = PANEL;
     v.window_stroke = Stroke::new(1.0, LINE);
@@ -66,7 +68,8 @@ fn style(s: &mut egui::Style) {
     v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, LINE);
     let w = &mut v.widgets;
     for (w, fill) in [(&mut w.inactive, RAISED), (&mut w.hovered, HOVER), (&mut w.active, HOVER), (&mut w.open, HOVER)] {
-        w.bg_fill = fill;
+        // `bg_fill` dipakai rel slider dan kotak centang, jadi harus terlihat di atas RAISED.
+        w.bg_fill = TRACK;
         w.weak_bg_fill = fill;
         w.bg_stroke = Stroke::NONE;
         w.fg_stroke = Stroke::new(1.2, TEXT);

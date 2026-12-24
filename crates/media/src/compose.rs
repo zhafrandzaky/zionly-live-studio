@@ -170,6 +170,7 @@ fn draw_row(row: &mut [u8], w: usize, y: usize, scale: f32, l: &Layer) {
     }
 }
 
+/// Bilinear dengan bobot 8 bit.
 #[inline]
 fn sample(f: &Frame, x: f32, y: f32) -> [u8; 4] {
     let x = x.clamp(0.0, (f.w - 1) as f32);
@@ -179,10 +180,17 @@ fn sample(f: &Frame, x: f32, y: f32) -> [u8; 4] {
     let i = (yi * f.w + xi) * 4;
     let dx = if xi + 1 < f.w { 4 } else { 0 };
     let dy = if yi + 1 < f.h { f.w * 4 } else { 0 };
-    let px = |i: usize| -> [u8; 4] { f.data[i..i + 4].try_into().unwrap() };
-    let (a, b, c, d) = (px(i), px(i + dx), px(i + dy), px(i + dx + dy));
-    let (wa, wb, wc, wd) = ((256 - fx) * (256 - fy), fx * (256 - fy), (256 - fx) * fy, fx * fy);
-    std::array::from_fn(|k| ((a[k] as u32 * wa + b[k] as u32 * wb + c[k] as u32 * wc + d[k] as u32 * wd + 32768) >> 16) as u8)
+    let px = |i: usize| u32::from_le_bytes(f.data[i..i + 4].try_into().unwrap());
+    lerp(lerp(px(i), px(i + dx), fx), lerp(px(i + dy), px(i + dx + dy), fx), fy).to_le_bytes()
+}
+
+/// Mencampur empat kanal sekaligus: dua kanal per perkalian, dengan sela 8 bit di antaranya.
+#[inline]
+fn lerp(a: u32, b: u32, t: u32) -> u32 {
+    const M: u32 = 0x00FF_00FF;
+    const HALF: u32 = 0x0080_0080;
+    let mix = |a: u32, b: u32| (a & M) * (256 - t) + (b & M) * t + HALF;
+    (mix(a, b) >> 8 & M) | (mix(a >> 8, b >> 8) & !M)
 }
 
 /// Memudar dari `a` ke `out`; `t` = 1 berarti sepenuhnya `out`.
@@ -264,6 +272,13 @@ mod tests {
         assert_eq!(at(&c, 0, 5), [0, 0, 255, 255]);
         let c = render(&[Layer { frame: &f, pose: full, look: Look { crop: [0.5, 0.0, 0.0, 0.0], ..Look::default() } }]);
         assert_eq!(at(&c, 9, 5), [0, 0, 255, 255]);
+    }
+
+    #[test]
+    fn lerp_mixes_each_channel_alone() {
+        let (a, b) = ([0, 255, 10, 200], [255, 0, 10, 100]);
+        let at = |t| lerp(u32::from_le_bytes(a), u32::from_le_bytes(b), t).to_le_bytes();
+        assert_eq!((at(0), at(256), at(128)), (a, b, [128, 128, 10, 150]));
     }
 
     #[test]

@@ -195,7 +195,7 @@ fn placeholders(app: &App, ui: &Ui, p: &Project, map: &Map, o: Orientation) {
         let c = map.corners(&pose);
         let color = if error { theme::LIVE } else { Color32::from_white_alpha(90) };
         ui.painter().extend(egui::Shape::dashed_line(&[c[0], c[1], c[2], c[3], c[0]], Stroke::new(1.0, color), 4.0, 4.0));
-        ui.painter().text(c[0] + vec2(6.0, 5.0), egui::Align2::LEFT_TOP, &i.name, egui::FontId::proportional(11.0), color);
+        ui.painter().text(c[0] + vec2(1.0, -2.0), egui::Align2::LEFT_BOTTOM, &i.name, egui::FontId::proportional(11.0), color);
     }
 }
 

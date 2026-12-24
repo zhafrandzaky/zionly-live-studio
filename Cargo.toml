@@ -37,6 +37,10 @@ unwrap_used = "warn"
 [profile.dev]
 opt-level = 1
 
+# Penggabung gambar tanpa optimasi terlalu lambat untuk dicoba.
+[profile.dev.package.zionly-media]
+opt-level = 3
+
 [profile.dev.package."*"]
 opt-level = 3
 

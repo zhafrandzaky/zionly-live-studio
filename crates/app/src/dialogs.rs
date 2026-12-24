@@ -71,40 +71,42 @@ pub fn show(app: &mut App, ctx: &egui::Context, p: &mut Project) {
         Dialog::Settings(_) | Dialog::GoLive => 560.0,
         _ => 440.0,
     };
-    let r = egui::Modal::new(egui::Id::unique("dialog")).show(ctx, |ui| {
-        ui.set_width(width);
-        match &mut d {
-            Dialog::Wizard(w) => wizard(app, ui, p, w),
-            Dialog::NewScene => new_scene(ui, p),
-            Dialog::AddSource => add_source(app, ui, p),
-            Dialog::GoLive => go_live(app, ui, p),
-            Dialog::ConfirmEnd => confirm(
-                ui,
-                "Akhiri LIVE?",
-                "Siaran ke TikTok akan berhenti. Rekaman tetap berjalan bila sedang aktif.",
-                "Akhiri LIVE",
-                || app.cast.end_live(),
-            ),
-            Dialog::ConfirmQuit => {
-                let mut quit = false;
-                let n = confirm(
+    let r = egui::Modal::new(egui::Id::unique(std::mem::discriminant(&d)))
+        .frame(egui::Frame::window(&ctx.global_style()).inner_margin(20))
+        .show(ctx, |ui| {
+            ui.set_width(width);
+            match &mut d {
+                Dialog::Wizard(w) => wizard(app, ui, p, w),
+                Dialog::NewScene => new_scene(ui, p),
+                Dialog::AddSource => add_source(app, ui, p),
+                Dialog::GoLive => go_live(app, ui, p),
+                Dialog::ConfirmEnd => confirm(
                     ui,
-                    "Siaran atau rekaman masih berjalan",
-                    "Keluar akan menghentikannya. Rekaman tetap disimpan.",
-                    "Hentikan dan keluar",
-                    || quit = true,
-                );
-                if quit { Next::Go(Dialog::Quit) } else { n }
+                    "Akhiri LIVE?",
+                    "Siaran ke TikTok akan berhenti. Rekaman tetap berjalan bila sedang aktif.",
+                    "Akhiri LIVE",
+                    || app.cast.end_live(),
+                ),
+                Dialog::ConfirmQuit => {
+                    let mut quit = false;
+                    let n = confirm(
+                        ui,
+                        "Siaran atau rekaman masih berjalan",
+                        "Keluar akan menghentikannya. Rekaman tetap disimpan.",
+                        "Hentikan dan keluar",
+                        || quit = true,
+                    );
+                    if quit { Next::Go(Dialog::Quit) } else { n }
+                }
+                Dialog::Quit => Next::Stay,
+                Dialog::Settings(t) => settings(app, ui, p, t),
+                Dialog::Audio(id) => audio(app, ui, p, *id),
+                Dialog::Sounds => sounds(app, ui, p),
+                Dialog::Gifts => gifts(ui, p),
+                Dialog::Blocked(t) => blocked(app, ui, p, t),
+                Dialog::Summary(s) => summary(ui, s),
             }
-            Dialog::Quit => Next::Stay,
-            Dialog::Settings(t) => settings(app, ui, p, t),
-            Dialog::Audio(id) => audio(app, ui, p, *id),
-            Dialog::Sounds => sounds(app, ui, p),
-            Dialog::Gifts => gifts(ui, p),
-            Dialog::Blocked(t) => blocked(app, ui, p, t),
-            Dialog::Summary(s) => summary(ui, s),
-        }
-    });
+        });
     let keep_open = matches!(d, Dialog::Wizard(_) | Dialog::Quit | Dialog::Summary(_));
     let dismissed = r.should_close() && !keep_open;
     // Dialog yang dibuka dari dalam dialog lain didahulukan.
@@ -132,24 +134,27 @@ fn note(ui: &mut Ui, t: &str) {
     ui.add(egui::Label::new(RichText::new(t).size(12.5).color(theme::MUTED)).wrap());
 }
 
-/// Deretan tombol di kanan bawah. Mengembalikan (utama, batal).
-fn actions(ui: &mut Ui, main: &str, enabled: bool, danger: bool) -> (bool, bool) {
+/// Baris tombol di kanan bawah. Tingginya tetap, supaya dialog tidak ikut memanjang.
+fn buttons<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
     ui.add_space(12.0);
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        let fill = if danger { theme::LIVE } else { theme::ACCENT };
-        let b = egui::Button::new(RichText::new(main).font(theme::bold(14.0)).color(theme::BASE)).fill(fill).min_size(vec2(96.0, 32.0));
-        let go = ui.add_enabled(enabled, b).clicked();
+    let size = vec2(ui.available_width(), 34.0);
+    ui.allocate_ui_with_layout(size, egui::Layout::right_to_left(egui::Align::Center), body).inner
+}
+
+fn main_button(text: &str, color: egui::Color32) -> egui::Button<'_> {
+    egui::Button::new(RichText::new(text).font(theme::bold(14.0)).color(theme::BASE)).fill(color).min_size(vec2(96.0, 32.0))
+}
+
+/// Mengembalikan (tombol utama, batal).
+fn actions(ui: &mut Ui, main: &str, enabled: bool, danger: bool) -> (bool, bool) {
+    buttons(ui, |ui| {
+        let go = ui.add_enabled(enabled, main_button(main, if danger { theme::LIVE } else { theme::ACCENT })).clicked();
         (go, ui.add(egui::Button::new("Batal").min_size(vec2(72.0, 32.0))).clicked())
     })
-    .inner
 }
 
 fn done(ui: &mut Ui) -> Next {
-    ui.add_space(12.0);
-    let r = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        ui.add(egui::Button::new("Selesai").min_size(vec2(96.0, 32.0))).clicked()
-    });
-    if r.inner { Next::Close } else { Next::Stay }
+    if buttons(ui, |ui| ui.add(egui::Button::new("Selesai").min_size(vec2(96.0, 32.0))).clicked()) { Next::Close } else { Next::Stay }
 }
 
 fn confirm(ui: &mut Ui, title: &str, text: &str, yes: &str, run: impl FnOnce()) -> Next {
@@ -236,7 +241,7 @@ fn add_source(app: &mut App, ui: &mut Ui, p: &mut Project) -> Next {
     };
     group_of(ui, "Tangkapan");
     ui.horizontal_wrapped(|ui| {
-        if source_card(ui, Icon::Camera, "Kamera", "Webcam atau capture card") {
+        if source_card(ui, Icon::Camera, "Kamera", "Webcam, capture card") {
             add = Some((None, templates::camera()));
         }
         if source_card(ui, Icon::Screen, "Layar", "Seluruh layar") {
@@ -704,6 +709,8 @@ fn summary(ui: &mut Ui, s: &Summary) -> Next {
 }
 
 fn wizard(app: &mut App, ui: &mut Ui, p: &mut Project, w: &mut Wizard) -> Next {
+    // Tinggi tetap, supaya tombolnya tidak berpindah antar langkah.
+    ui.set_height(360.0);
     let titles = ["Apa yang akan Anda siarkan?", "Kamera dan mikrofon", "Kualitas"];
     ui.horizontal(|ui| {
         icons::logo(ui, 22.0);
@@ -779,13 +786,11 @@ fn wizard(app: &mut App, ui: &mut Ui, p: &mut Project, w: &mut Wizard) -> Next {
             quality(ui, p, false, &mut w.test);
         }
     }
-    ui.add_space(12.0);
     let mut next = Next::Stay;
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Max), |ui| {
         let last = w.step == 2;
-        let b = egui::Button::new(RichText::new(if last { "Mulai pakai" } else { "Lanjut" }).font(theme::bold(14.0)).color(theme::BASE));
         let ready = w.step > 0 || w.template.is_some();
-        if ui.add_enabled(ready, b.fill(theme::ACCENT).min_size(vec2(110.0, 32.0))).clicked() {
+        if ui.add_enabled(ready, main_button(if last { "Mulai pakai" } else { "Lanjut" }, theme::ACCENT)).clicked() {
             if w.step == 0
                 && let Some(t) = w.template
             {

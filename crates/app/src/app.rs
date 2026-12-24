@@ -492,9 +492,10 @@ pub fn clock(since: Instant) -> String {
 }
 
 fn badge(ui: &mut Ui, text: &str, color: Color32) {
-    egui::Frame::new().fill(color).corner_radius(5).inner_margin(egui::Margin::symmetric(7, 2)).show(ui, |ui| {
-        ui.label(RichText::new(text).font(theme::bold(12.0)).color(theme::BASE));
-    });
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), theme::bold(12.0), theme::BASE);
+    let (r, _) = ui.allocate_exact_size(galley.size() + egui::vec2(14.0, 6.0), egui::Sense::hover());
+    ui.painter().rect_filled(r, 5.0, color);
+    ui.painter().galley(r.min + egui::vec2(7.0, 3.0), galley, theme::BASE);
 }
 
 impl eframe::App for App {
