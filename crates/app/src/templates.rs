@@ -40,6 +40,10 @@ pub fn screen(p: &mut Project) -> Kind {
         Kind::Display { id: platform::displays().into_iter().next().map(|d| d.id).unwrap_or_default(), cursor: true }
     }
 }
+/// Di Wayland pilihan jendela ada di dialog sistem yang sama dengan pilihan layar.
+pub fn window(p: &mut Project) -> Kind {
+    if platform::is_wayland() { screen(p) } else { Kind::Window { id: String::new(), title: String::new() } }
+}
 pub fn text(s: &str) -> Kind {
     Kind::Text { text: s.into(), style: TextStyle::default() }
 }

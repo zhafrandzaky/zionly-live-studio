@@ -20,7 +20,7 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 | Ambil stream key dari halaman TikTok | Belum diuji | Diuji dengan halaman tiruan, belum dengan akun nyata | [tiktok.md](tiktok.md) |
 | Isi server dan stream key sendiri | Diuji | Ke server RTMP lokal | [7] |
 | Judul, topik, dan sampul LIVE | Dibatasi TikTok | Diisi di halaman TikTok | [1], [3] |
-| Impor susunan dari aplikasi lain | Belum dibuat | | [3] |
+| Impor susunan dari OBS Studio | Diuji | Dengan berkas buatan yang mengikuti format OBS, belum dengan koleksi nyata. Suara dan filter lain tidak ikut, dan itu disebutkan setelah impor | [3] |
 | Ringkasan setelah LIVE | Diuji | Durasi, penonton terbanyak, suka, pengikut, koin, frame hilang | [2] |
 
 ## Adegan dan kanvas

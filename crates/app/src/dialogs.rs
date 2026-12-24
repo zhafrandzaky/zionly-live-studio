@@ -4,8 +4,9 @@ use crate::broadcast::Summary;
 use crate::icons::{self, Icon};
 use crate::props::{pick, row};
 use crate::templates::{self, Template};
-use crate::{hotkeys, theme};
+use crate::{hotkeys, obs_import, theme};
 use eframe::egui::{self, ComboBox, DragValue, Rect, RichText, ScrollArea, Sense, Slider, TextEdit, Ui, Vec2, vec2};
+use std::path::PathBuf;
 use std::sync::Arc;
 use zionly_domain::live::FeedStatus;
 use zionly_domain::model::*;
@@ -31,6 +32,7 @@ pub struct Wizard {
 pub enum Dialog {
     Wizard(Wizard),
     NewScene,
+    ImportObs(ObsImport),
     AddSource,
     GoLive,
     ConfirmEnd,
@@ -79,6 +81,7 @@ pub fn show(app: &mut App, ctx: &egui::Context, p: &mut Project) {
             match &mut d {
                 Dialog::Wizard(w) => wizard(app, ui, p, w),
                 Dialog::NewScene => new_scene(ui, p),
+                Dialog::ImportObs(o) => import_obs(app, ui, p, o),
                 Dialog::AddSource => add_source(app, ui, p),
                 Dialog::GoLive => go_live(app, ui, p),
                 Dialog::ConfirmEnd => confirm(
@@ -208,12 +211,64 @@ fn new_scene(ui: &mut Ui, p: &mut Project) -> Next {
             }
         }
     });
+    ui.add_space(6.0);
+    if ui.button("Impor dari OBS Studio").on_hover_text("Membawa adegan dan letak sumbernya ke sini").clicked() {
+        return Next::Go(Dialog::ImportObs(ObsImport { found: obs_import::found(), done: None }));
+    }
     let Some(t) = chosen else { return Next::Stay };
     let items = t.build(p);
     let id = p.new_id();
     p.scenes.push(Scene { id, name: if t == Template::Empty { format!("Adegan {}", p.scenes.len() + 1) } else { t.name().into() }, items });
     p.active = id;
     Next::Close
+}
+
+pub struct ObsImport {
+    found: Vec<(String, PathBuf)>,
+    done: Option<obs_import::Report>,
+}
+
+fn import_obs(app: &mut App, ui: &mut Ui, p: &mut Project, o: &mut ObsImport) -> Next {
+    heading(ui, "Impor dari OBS Studio");
+    if let Some(r) = &o.done {
+        ui.label(format!("{} adegan dan {} sumber sudah masuk. Adegan lama Anda tetap ada.", r.scenes, r.items));
+        if !r.notes.is_empty() {
+            ui.add_space(8.0);
+            ui.label(RichText::new("Perlu diperiksa").font(theme::bold(13.5)));
+            egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| r.notes.iter().for_each(|n| note(ui, n)));
+        }
+        return done(ui);
+    }
+    ui.add(egui::Label::new("Pilih koleksi adegan. Berkas OBS hanya dibaca dan tidak diubah.").wrap());
+    ui.add_space(4.0);
+    let mut chosen = None;
+    egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+        for (name, path) in &o.found {
+            if source_card(ui, Icon::Screen, name, "Koleksi adegan OBS") {
+                chosen = Some(path.clone());
+            }
+        }
+    });
+    if o.found.is_empty() {
+        note(ui, "OBS tidak ditemukan di komputer ini. Di OBS, buka Koleksi Adegan, Ekspor, lalu pilih berkas hasilnya di sini.");
+    }
+    let close = buttons(ui, |ui| {
+        let close = ui.add(egui::Button::new("Batal").min_size(vec2(72.0, 32.0))).clicked();
+        if ui.add(egui::Button::new("Pilih berkas").min_size(vec2(110.0, 32.0))).clicked() {
+            chosen = rfd::FileDialog::new().add_filter("Koleksi adegan OBS", &["json"]).pick_file();
+        }
+        close
+    });
+    if let Some(path) = chosen {
+        match obs_import::load(&path, p) {
+            Ok(r) => {
+                app.selected = None;
+                o.done = Some(r);
+            }
+            Err(e) => app.toast(format!("Tidak bisa diimpor: {e}"), theme::LIVE),
+        }
+    }
+    if close { Next::Close } else { Next::Stay }
 }
 
 fn source_card(ui: &mut Ui, icon: Icon, name: &str, about: &str) -> bool {
@@ -249,10 +304,7 @@ fn add_source(app: &mut App, ui: &mut Ui, p: &mut Project) -> Next {
             add = Some((None, templates::screen(p)));
         }
         if source_card(ui, Icon::Window, "Jendela atau game", "Satu aplikasi saja") {
-            add = Some((
-                None,
-                if platform::is_wayland() { templates::screen(p) } else { Kind::Window { id: String::new(), title: String::new() } },
-            ));
+            add = Some((None, templates::window(p)));
         }
     });
     group_of(ui, "Media");

@@ -18,8 +18,12 @@ keyring = { version = "3", features = ["windows-native", "async-secret-service",
 log.workspace = true
 parking_lot.workspace = true
 rfd = "0.18"
+serde_json.workspace = true
 simplelog = "0.12"
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [build-dependencies]
 winresource = "0.1"

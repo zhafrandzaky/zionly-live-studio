@@ -42,6 +42,12 @@ impl Frame {
     }
 }
 
+/// Ukuran gambar dari kepala berkasnya, tanpa membuka seluruh isinya.
+pub fn image_size(path: &std::path::Path) -> Option<(f32, f32)> {
+    let (w, h) = image::ImageReader::open(path).ok()?.with_guessed_format().ok()?.into_dimensions().ok()?;
+    Some((w as f32, h as f32))
+}
+
 pub fn halve(src: &[u8], sw: usize, sh: usize) -> (usize, usize, Vec<u8>) {
     use rayon::prelude::*;
     let (w, h) = ((sw / 2).max(1), (sh / 2).max(1));

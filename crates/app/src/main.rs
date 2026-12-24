@@ -8,6 +8,7 @@ mod hotkeys;
 mod icons;
 mod live_panel;
 mod mixer;
+mod obs_import;
 mod preview;
 mod props;
 mod sidebar;

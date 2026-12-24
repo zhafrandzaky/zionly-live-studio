@@ -83,6 +83,24 @@ pub fn stderr_of(args: &[&str]) -> String {
         .unwrap_or_default()
 }
 
+/// Ukuran gambar sebuah berkas video.
+pub fn video_size(path: &std::path::Path) -> Option<(f32, f32)> {
+    if !path.is_file() {
+        return None;
+    }
+    parse_size(&stderr_of(&["-i", path.to_str()?]))
+}
+
+/// Contoh: `Stream #0:0: Video: h264 (High), yuv420p(tv), 1280x720 [SAR 1:1 DAR 16:9], 30 fps`
+fn parse_size(log: &str) -> Option<(f32, f32)> {
+    let line = log.lines().find(|l| l.contains(" Video: "))?;
+    line.split([',', ' ']).find_map(|w| {
+        let (a, b) = w.split_once('x')?;
+        let (a, b): (u32, u32) = (a.parse().ok()?, b.parse().ok()?);
+        (a >= 16 && b >= 16).then_some((a as f32, b as f32))
+    })
+}
+
 pub fn has_filter(name: &str) -> bool {
     static ALL: OnceLock<String> = OnceLock::new();
     ALL.get_or_init(|| ffmpeg().arg("-filters").output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default())
