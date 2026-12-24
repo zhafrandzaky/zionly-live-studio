@@ -43,6 +43,17 @@ opt-level = 3
 [profile.dev.package."*"]
 opt-level = 3
 
+# Untuk uji otomatis: lebih cepat dikompilasi, tanpa info debug.
+[profile.ci]
+inherits = "dev"
+debug = false
+
+[profile.ci.package."*"]
+opt-level = 1
+
+[profile.ci.package.zionly-media]
+opt-level = 3
+
 [profile.release]
 lto = "thin"
 strip = true
