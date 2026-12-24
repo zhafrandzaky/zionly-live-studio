@@ -6,16 +6,45 @@ use crate::{templates, theme};
 use eframe::egui::{self, Align, Color32, Layout, Rect, RichText, ScrollArea, Sense, Ui, Vec2};
 use zionly_domain::model::*;
 
-fn header(ui: &mut Ui, title: &str, add: &str) -> bool {
+/// Judul dengan tombol tambah di kanan. `more` menggambar tombol lain di kirinya.
+fn header(ui: &mut Ui, title: &str, add: &str, more: impl FnOnce(&mut Ui)) -> bool {
     ui.horizontal(|ui| {
         ui.label(RichText::new(title).font(theme::bold(14.0)));
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| icons::button(ui, Icon::Plus, add).clicked()).inner
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let add = icons::button(ui, Icon::Plus, add).clicked();
+            more(ui);
+            add
+        })
+        .inner
     })
     .inner
 }
 
+/// Ganti adegan otomatis: seberapa lama dan adegan mana saja.
+fn rotation(ui: &mut Ui, p: &mut Project) {
+    let r = &mut p.settings.rotation;
+    icons::menu(ui, Icon::Loop, "Ganti adegan otomatis", r.on, |ui| {
+        ui.checkbox(&mut r.on, "Ganti adegan otomatis");
+        ui.horizontal(|ui| {
+            ui.label("Setiap");
+            ui.add(egui::DragValue::new(&mut r.secs).range(3..=3600).suffix(" detik"));
+        });
+        ui.separator();
+        ui.label(RichText::new("Adegan yang ikut").font(theme::bold(13.5)));
+        for s in &p.scenes {
+            let mut on = !r.skip.contains(&s.id);
+            if ui.checkbox(&mut on, &s.name).changed() {
+                r.skip.retain(|id| *id != s.id);
+                if !on {
+                    r.skip.push(s.id);
+                }
+            }
+        }
+    });
+}
+
 pub fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
-    if header(ui, "Adegan", "Tambah adegan") {
+    if header(ui, "Adegan", "Tambah adegan", |ui| rotation(ui, p)) {
         app.dialog = Some(Dialog::NewScene);
     }
     let h = (ui.available_height() * 0.42).max(150.0);
@@ -26,7 +55,7 @@ pub fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
         .auto_shrink([false, false])
         .show(ui, |ui| scenes(app, ui, p));
     ui.separator();
-    if header(ui, "Sumber", "Tambah sumber") {
+    if header(ui, "Sumber", "Tambah sumber", |_| ()) {
         app.refresh_devices();
         app.dialog = Some(Dialog::AddSource);
     }

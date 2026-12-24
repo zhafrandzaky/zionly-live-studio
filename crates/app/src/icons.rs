@@ -28,7 +28,7 @@ icons! {
     Stop = "stop", Live = "live", Heart = "heart", PersonPlus = "person-plus", Users = "users", Share = "share",
     Coin = "coin", Popout = "popout", Wave = "wave", Portrait = "portrait", Landscape = "landscape", Dual = "dual",
     Fit = "fit", Fill = "fill", Flip = "flip", Warning = "warning", Undo = "undo", Redo = "redo", Key = "key", Play = "play",
-    Replay = "replay", Plug = "plug", Up = "up", Down = "down",
+    Replay = "replay", Plug = "plug", Focus = "focus", Loop = "loop", Up = "up", Down = "down",
 }
 
 #[derive(Clone, Default)]
@@ -80,8 +80,9 @@ pub fn paint_gift(ui: &Ui, name: &str, r: Rect) {
 }
 
 /// Tombol ikon yang membuka menu. Menunya tetap terbuka sampai diklik di luar.
-pub fn menu(ui: &mut Ui, icon: Icon, tip: &str, body: impl FnOnce(&mut Ui)) {
-    let resp = button(ui, icon, tip);
+/// `on` menandai bahwa yang diatur menu ini sedang aktif.
+pub fn menu(ui: &mut Ui, icon: Icon, tip: &str, on: bool, body: impl FnOnce(&mut Ui)) {
+    let resp = toggle(ui, icon, tip, on);
     egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
         ui.set_width(270.0);
         ui.spacing_mut().button_padding = egui::vec2(9.0, 5.0);

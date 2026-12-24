@@ -2,6 +2,7 @@
 use crate::audio::{Media, MixConfig, Mixer, load_sound};
 use crate::backdrop::{Cutout, Matte};
 use crate::compose::{Layer, compose, crossfade, halvings, needs_prepare, prepare, slide};
+use crate::effects::{Director, Shot};
 use crate::frame::{Frame, Pool, halve};
 use crate::sources::Sources;
 use crossbeam_channel::{Sender, TrySendError};
@@ -9,7 +10,7 @@ use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, LazyLock, Weak};
 use std::time::{Duration, Instant};
 use zionly_domain::live::{Feed, LiveEvent};
 use zionly_domain::model::{Backdrop, Chroma, Id, Item, Kind, Look, Orientation, Pose, Project, Scene, Transition};
@@ -97,6 +98,9 @@ struct Canvas {
     data: Arc<Vec<u8>>,
 }
 
+/// Tirai untuk efek sorot.
+static SHADE: LazyLock<Arc<Frame>> = LazyLock::new(|| Arc::new(Frame::solid(2, 2, [0, 0, 0, 255])));
+
 type Layers = Vec<(Arc<Frame>, Pose, Look)>;
 
 /// Isi kanvas: nomor gambar, posisi, dan tampilan tiap sumber.
@@ -124,6 +128,8 @@ pub struct Engine {
     pub render_ms: Mutex<f32>,
     pub sinks: Arc<VideoSinks>,
     pub mixer: Arc<Mixer>,
+    /// Efek dinamis yang sedang berjalan.
+    pub effects: Mutex<Director>,
     pub stop: AtomicBool,
     sounds: Mutex<HashMap<PathBuf, Arc<Vec<[f32; 2]>>>>,
 }
@@ -201,6 +207,7 @@ impl Engine {
             render_ms: Mutex::new(0.0),
             sinks: Arc::default(),
             mixer: Mixer::start(),
+            effects: Mutex::default(),
             stop: AtomicBool::new(false),
             sounds: Mutex::default(),
         });
@@ -341,7 +348,9 @@ impl Engine {
     ) -> (Canvas, bool) {
         let (w, h) = self.canvas_size(p, orient);
         let scale = w as f32 / orient.size().0;
-        let layers = self.collect(p.scene(), orient, scale, sources, prepared);
+        let pose_of = |id| p.scene().items.iter().find(|i| i.id == id && i.visible)?.pose[orient.index()];
+        let shot = self.effects.lock().shot(orient, Instant::now(), pose_of);
+        let layers = self.collect(p.scene(), orient, scale, shot, sources, prepared);
         let signature: Signature = layers.iter().map(|(f, pose, look)| (f.id, *pose, *look)).collect();
         if moving.is_none()
             && let Some((s, c)) = &view.last
@@ -355,7 +364,12 @@ impl Engine {
         view.last = None;
         if let Some((old, t)) = moving {
             view.old.resize(w * h * 4, 0);
-            paint(&mut view.old, w, scale, &self.collect(old, orient, scale, sources, prepared));
+            paint(
+                &mut view.old,
+                w,
+                scale,
+                &self.collect(old, orient, scale, shot.map(|s| Shot { spotlight: None, ..s }), sources, prepared),
+            );
             match p.settings.transition {
                 Transition::Slide => slide(&mut canvas, &view.old, w, t),
                 _ => crossfade(&mut canvas, &view.old, t),
@@ -374,8 +388,17 @@ impl Engine {
         if self.sinks.wants(orient) { (w, h) } else { (w / 2, h / 2) }
     }
 
-    fn collect(&self, scene: &Scene, orient: Orientation, scale: f32, sources: &mut Sources, prepared: &mut Prepared) -> Layers {
-        let mut ready = vec![];
+    fn collect(
+        &self,
+        scene: &Scene,
+        orient: Orientation,
+        scale: f32,
+        shot: Option<Shot>,
+        sources: &mut Sources,
+        prepared: &mut Prepared,
+    ) -> Layers {
+        let mut ready: Layers = vec![];
+        let mut lit = None;
         for item in scene.items.iter().filter(|i| i.visible) {
             let shown = sources.frame(item, &self.feed.lock());
             let native = item.kind.fixed_size().or(shown.as_ref().map(|(f, _)| (f.w, f.h)));
@@ -389,10 +412,24 @@ impl Engine {
                 }
             }
             let (Some((raw, opacity)), Some(pose)) = (shown, item.pose[orient.index()]) else { continue };
+            // Alert, kotak chat, dan widget lain tetap di tempatnya supaya masih terbaca saat gambar diperbesar.
+            let stays = |s: &Shot| item.kind.fixed_size().is_some() && s.target != Some(item.id);
+            let pose = shot.filter(|s| !stays(s)).map_or(pose, |s| s.framing.apply(pose, orient));
             let f = prepared.get(&item, &pose, scale, raw);
             let mut look = item.look;
             look.opacity *= opacity;
-            ready.push((f, pose, look));
+            if shot.and_then(|s| s.spotlight).is_some_and(|(id, _)| id == item.id) {
+                lit = Some((f, pose, look));
+            } else {
+                ready.push((f, pose, look));
+            }
+        }
+        // Tirai gelap di atas semuanya, lalu sumber yang disorot di atas tirai.
+        if let (Some(lit), Some((_, shade))) = (lit, shot.and_then(|s| s.spotlight)) {
+            let (w, h) = orient.size();
+            let look = Look { opacity: shade, ..Look::default() };
+            ready.push((SHADE.clone(), Pose { cx: w / 2.0, cy: h / 2.0, w, h, rot: 0.0 }, look));
+            ready.push(lit);
         }
         ready
     }

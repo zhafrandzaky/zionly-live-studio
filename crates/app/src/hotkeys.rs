@@ -8,6 +8,16 @@ pub enum Action {
     MuteMics,
     Record,
     Replay,
+    Effect(Trick),
+}
+
+/// Efek dinamis menurut namanya. Sumbernya ditentukan saat dijalankan.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Trick {
+    Focus,
+    Spotlight,
+    Punch,
+    Shake,
 }
 
 pub const HELP: &[(&str, &str)] = &[
@@ -15,6 +25,10 @@ pub const HELP: &[(&str, &str)] = &[
     ("Ctrl+Alt+M", "Bisukan semua mikrofon"),
     ("Ctrl+Alt+R", "Mulai atau hentikan rekaman"),
     ("Ctrl+Alt+P", "Simpan putar ulang"),
+    ("Ctrl+Alt+F", "Fokus ke sumber, atau kembali"),
+    ("Ctrl+Alt+S", "Sorot sumber, atau kembali"),
+    ("Ctrl+Alt+Z", "Zoom sekejap"),
+    ("Ctrl+Alt+G", "Getar"),
 ];
 
 const DIGITS: [Code; 9] =
@@ -31,7 +45,16 @@ impl Hotkeys {
         let manager = GlobalHotKeyManager::new().map_err(|e| e.to_string())?;
         let scenes = DIGITS.into_iter().enumerate().map(|(n, c)| (c, Action::Scene(n)));
         let mut actions = vec![];
-        for (code, action) in scenes.chain([(Code::KeyM, Action::MuteMics), (Code::KeyR, Action::Record), (Code::KeyP, Action::Replay)]) {
+        let others = [
+            (Code::KeyM, Action::MuteMics),
+            (Code::KeyR, Action::Record),
+            (Code::KeyP, Action::Replay),
+            (Code::KeyF, Action::Effect(Trick::Focus)),
+            (Code::KeyS, Action::Effect(Trick::Spotlight)),
+            (Code::KeyZ, Action::Effect(Trick::Punch)),
+            (Code::KeyG, Action::Effect(Trick::Shake)),
+        ];
+        for (code, action) in scenes.chain(others) {
             let key = HotKey::new(Some(Modifiers::CONTROL | Modifiers::ALT), code);
             match manager.register(key) {
                 Ok(()) => actions.push((key.id(), action)),

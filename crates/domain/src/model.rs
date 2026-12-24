@@ -560,6 +560,31 @@ impl Default for ChatPrefs {
     }
 }
 
+/// Berpindah adegan sendiri, misalnya untuk bergantian antara dua kamera.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Rotation {
+    pub on: bool,
+    pub secs: u32,
+    /// Adegan yang tidak ikut bergantian.
+    pub skip: Vec<Id>,
+}
+
+impl Default for Rotation {
+    fn default() -> Self {
+        Self { on: false, secs: 20, skip: vec![] }
+    }
+}
+
+impl Rotation {
+    /// Adegan berikutnya menurut urutan daftar, atau `None` bila tidak ada tujuan lain.
+    pub fn next(&self, scenes: &[Scene], active: Id) -> Option<Id> {
+        let at = scenes.iter().position(|s| s.id == active)?;
+        let after = scenes[at + 1..].iter().chain(&scenes[..at]);
+        after.map(|s| s.id).find(|id| !self.skip.contains(id))
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Transition {
     Cut,
@@ -595,6 +620,9 @@ pub struct Settings {
     pub hear_effects: bool,
     pub chat: ChatPrefs,
     pub hotkeys: bool,
+    /// Lama fokus dan sorot bertahan dalam detik, atau 0 sampai ditekan lagi.
+    pub effect_hold: u32,
+    pub rotation: Rotation,
     /// Letak panel pengaturan sumber setelah digeser pengguna, dalam titik layar.
     pub props_at: Option<[f32; 2]>,
     /// Linux: jalankan lewat XWayland supaya jendela mengambang bisa selalu di atas.
@@ -623,6 +651,8 @@ impl Default for Settings {
             hear_effects: false,
             chat: ChatPrefs::default(),
             hotkeys: true,
+            effect_hold: 0,
+            rotation: Rotation::default(),
             props_at: None,
             x11: false,
         }
@@ -818,5 +848,17 @@ mod tests {
         };
         assert_eq!(first(Kind::Text { text: String::new(), style: TextStyle::default() }), Some((400.0, 100.0)));
         assert_eq!(first(Kind::Camera { device: String::new(), width: 1, height: 1, fps: 1 }), Some((800.0, 200.0)));
+    }
+
+    #[test]
+    fn rotation_follows_the_list_and_skips_scenes() {
+        let scene = |id| Scene { id, name: String::new(), items: vec![] };
+        let all = [scene(1), scene(2), scene(3)];
+        let mut r = Rotation::default();
+        assert_eq!([1, 2, 3].map(|a| r.next(&all, a)), [Some(2), Some(3), Some(1)]);
+        r.skip = vec![2];
+        assert_eq!([1, 2, 3].map(|a| r.next(&all, a)), [Some(3), Some(3), Some(1)]);
+        r.skip = vec![2, 3];
+        assert_eq!(r.next(&all, 1), None);
     }
 }

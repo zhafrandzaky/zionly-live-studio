@@ -189,7 +189,7 @@ pub fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
                     if ui.button("Putuskan").clicked() {
                         disconnect(app);
                     }
-                    icons::menu(ui, Icon::Plug, CONNECTION_TIP, |ui| connection(app, ui, c));
+                    icons::menu(ui, Icon::Plug, CONNECTION_TIP, false, |ui| connection(app, ui, c));
                 });
             });
         }
@@ -199,7 +199,7 @@ pub fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
             let size = [ui.available_width(), 30.0].into();
             ui.allocate_ui_with_layout(size, egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 go = ui.button("Sambungkan").clicked();
-                icons::menu(ui, Icon::Plug, CONNECTION_TIP, |ui| connection(app, ui, c));
+                icons::menu(ui, Icon::Plug, CONNECTION_TIP, false, |ui| connection(app, ui, c));
                 let r = ui.add(TextEdit::singleline(&mut c.user).hint_text("@namapengguna").desired_width(f32::INFINITY));
                 go |= r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             });
@@ -222,7 +222,7 @@ pub fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
             if icons::toggle(ui, Icon::Popout, "Jendela chat mengambang", p.settings.chat.floating).clicked() {
                 p.settings.chat.floating = !p.settings.chat.floating;
             }
-            icons::menu(ui, Icon::Sliders, "Pengaturan chat: isi yang tampil dan Coba alert", |ui| options(app, ui, p));
+            icons::menu(ui, Icon::Sliders, "Pengaturan chat: isi yang tampil dan Coba alert", false, |ui| options(app, ui, p));
         });
     });
     let c = &p.settings.chat;

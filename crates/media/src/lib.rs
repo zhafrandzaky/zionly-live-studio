@@ -2,6 +2,7 @@
 pub mod audio;
 pub mod backdrop;
 pub mod compose;
+pub mod effects;
 pub mod engine;
 pub mod ffmpeg;
 pub mod frame;

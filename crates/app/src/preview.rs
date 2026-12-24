@@ -1,5 +1,6 @@
 //! Pratinjau kanvas: memilih, memindah, mengubah ukuran, memotong, dan memutar sumber.
 use crate::app::App;
+use crate::hotkeys::Trick;
 use crate::icons::{self, Icon};
 use crate::theme;
 use eframe::egui::{
@@ -7,6 +8,7 @@ use eframe::egui::{
     Vec2, pos2, vec2,
 };
 use std::collections::HashMap;
+use std::time::Instant;
 use zionly_domain::model::*;
 use zionly_media::engine::Preview;
 
@@ -97,6 +99,7 @@ fn toolbar(app: &mut App, ui: &mut Ui, p: &mut Project) {
         if gone.inner {
             app.remove_selected(p);
         }
+        effects(app, ui, p);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let name = |g| match g {
                 Guide::Off => "Tanpa panduan",
@@ -115,6 +118,41 @@ fn toolbar(app: &mut App, ui: &mut Ui, p: &mut Project) {
             }
         });
     });
+}
+
+/// Efek dinamis. Berjalan di gambar yang disiarkan, tanpa mengubah susunan adegan.
+fn effects(app: &mut App, ui: &mut Ui, p: &mut Project) {
+    let (focus, light) = app.engine.effects.lock().held();
+    icons::menu(ui, Icon::Focus, "Efek dinamis", focus.is_some() || light.is_some(), |ui| {
+        ui.label(RichText::new("Efek dinamis").font(theme::bold(13.5)));
+        ui.add(
+            egui::Label::new(
+                RichText::new("Untuk sumber yang dipilih, atau kamera bila tidak ada yang dipilih.").size(12.0).color(theme::MUTED),
+            )
+            .wrap(),
+        );
+        for (trick, name, about, on) in [
+            (Trick::Focus, "Fokus", "Memperbesar sumber sampai memenuhi kanvas (Ctrl+Alt+F)", focus.is_some()),
+            (Trick::Spotlight, "Sorot", "Menggelapkan yang lain (Ctrl+Alt+S)", light.is_some()),
+            (Trick::Punch, "Zoom sekejap", "Mendekat cepat lalu kembali (Ctrl+Alt+Z)", false),
+            (Trick::Shake, "Getar", "Untuk reaksi kaget (Ctrl+Alt+G)", false),
+        ] {
+            if ui.selectable_label(on, name).on_hover_text(about).clicked() {
+                app.play(p, trick);
+            }
+        }
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.label("Kembali sendiri setelah");
+            let hold = egui::DragValue::new(&mut p.settings.effect_hold)
+                .range(0..=120)
+                .custom_formatter(|n, _| if n == 0.0 { "tidak".into() } else { format!("{n} detik") });
+            ui.add(hold).on_hover_text("Berlaku untuk Fokus dan Sorot. Geser ke 0 supaya bertahan sampai ditekan lagi.");
+        });
+    });
+    if (focus.is_some() || light.is_some()) && ui.button("Hentikan efek").clicked() {
+        app.engine.effects.lock().stop(Instant::now());
+    }
 }
 
 fn canvas(app: &mut App, ui: &mut Ui, p: &mut Project, area: Rect, orient: Orientation) {
@@ -150,6 +188,11 @@ fn canvas(app: &mut App, ui: &mut Ui, p: &mut Project, area: Rect, orient: Orien
         guides(ui, rect, p.settings.guide);
     }
     let map = Map { rect, k };
+    if app.engine.effects.lock().held().0.is_some() {
+        // Gambar sedang diperbesar, jadi letak pegangan tidak cocok dengan yang terlihat.
+        app.preview.drag = None;
+        return;
+    }
     placeholders(app, ui, p, &map, orient);
     interact(app, ui, p, &resp, &map, orient);
     app.preview.chosen[orient.index()] = app

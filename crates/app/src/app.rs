@@ -1,7 +1,7 @@
 //! Keadaan aplikasi dan susunan layar utama.
 use crate::broadcast::Broadcast;
 use crate::dialogs::Dialog;
-use crate::hotkeys::{Action, Hotkeys};
+use crate::hotkeys::{Action, Hotkeys, Trick};
 use crate::icons::{self, Icon};
 use crate::system::Usage;
 use crate::{dialogs, live_panel, mixer, preview, props, sidebar, theme};
@@ -12,6 +12,7 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Duration, Instant};
 use zionly_domain::live::{FeedStatus, LiveEvent};
 use zionly_domain::model::*;
+use zionly_media::effects::Effect;
 use zionly_media::engine::Engine;
 use zionly_media::output::State;
 use zionly_media::{ffmpeg, platform};
@@ -58,6 +59,8 @@ pub struct App {
     replays: (Sender<ReplayResult>, Receiver<ReplayResult>),
     /// Kejadian terakhir yang sudah diperiksa untuk putar ulang otomatis.
     seen_event: u64,
+    /// Adegan yang sedang ditunggu gilirannya dan sejak kapan.
+    rotated: (Id, Instant),
     /// Letak jendela chat mengambang selama aplikasi terbuka.
     pub float_at: Option<egui::Pos2>,
     /// Nama gift yang diketik di menu Coba alert.
@@ -145,6 +148,7 @@ impl App {
             engine,
             path,
             selected: None,
+            rotated: (0, Instant::now()),
             props: false,
             props_last: None,
             dialog: first_run.then(|| Dialog::Wizard(Default::default())),
@@ -291,6 +295,35 @@ impl App {
         }
     }
 
+    /// Efek berlaku untuk sumber yang dipilih, atau kamera paling depan bila tidak ada yang dipilih.
+    pub fn play(&mut self, p: &Project, t: Trick) {
+        let seen = || p.scene().items.iter().rev().filter(|i| i.visible);
+        let camera = || seen().find(|i| matches!(i.kind, Kind::Camera { .. })).or_else(|| seen().find(|i| i.kind.fixed_size().is_none()));
+        let target = seen().find(|i| Some(i.id) == self.selected).or_else(camera).map(|i| i.id);
+        let effect = match (t, target) {
+            (Trick::Shake, _) => Effect::Shake,
+            (Trick::Focus, Some(id)) => Effect::Focus(id),
+            (Trick::Spotlight, Some(id)) => Effect::Spotlight(id),
+            (Trick::Punch, Some(id)) => Effect::Punch(id),
+            (_, None) => return self.toast("Adegan ini belum punya sumber untuk diberi efek", theme::MUTED),
+        };
+        let hold = Some(p.settings.effect_hold).filter(|s| *s > 0).map(|s| Duration::from_secs(s as u64));
+        self.engine.effects.lock().play(effect, hold, Instant::now());
+    }
+
+    /// Ganti adegan otomatis. Hitungannya dimulai lagi setiap adegan berganti, juga bila pengguna yang menggantinya.
+    fn rotate(&mut self, p: &mut Project) {
+        if self.rotated.0 != p.active || !p.settings.rotation.on {
+            self.rotated = (p.active, Instant::now());
+        }
+        if self.rotated.1.elapsed().as_secs() >= p.settings.rotation.secs.max(3) as u64
+            && let Some(id) = p.settings.rotation.next(&p.scenes, p.active)
+        {
+            p.active = id;
+            self.rotated = (id, Instant::now());
+        }
+    }
+
     fn act(&mut self, p: &mut Project, a: Action) {
         match a {
             Action::Scene(i) => {
@@ -305,6 +338,7 @@ impl App {
             }
             Action::Record => self.toggle_record(p),
             Action::Replay => self.save_replay(p),
+            Action::Effect(t) => self.play(p, t),
         }
     }
 
@@ -616,6 +650,7 @@ impl eframe::App for App {
             live_panel::connect(self, &p);
         }
         self.shortcuts(&ctx, &mut p);
+        self.rotate(&mut p);
 
         let pad = |x, y| egui::Frame::new().fill(theme::PANEL).inner_margin(egui::Margin::symmetric(x, y));
         Panel::top("atas").exact_size(50.0).frame(pad(14, 4)).show(root, |ui| self.top_bar(ui, &mut p));

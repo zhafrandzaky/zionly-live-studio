@@ -39,7 +39,8 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 | Muat dan penuhi kanvas | Belum diuji | | [4] |
 | Batalkan dan ulangi | Diuji | 60 langkah | |
 | Panduan wilayah LIVE dan Untuk Anda | Diuji | Perkiraan, bukan ukuran resmi | [3] |
-| Efek fokus dan pindah kamera otomatis | Belum dibuat | | [3] |
+| Efek dinamis: fokus, sorot, zoom sekejap, getar | Diuji | Alert dan kotak chat tetap di tempatnya. Tes otomatis dan dilihat langsung | [3] |
+| Ganti adegan otomatis | Diuji | Bergantian menurut waktu, adegannya bisa dipilih | [3] |
 
 ## Sumber
 
