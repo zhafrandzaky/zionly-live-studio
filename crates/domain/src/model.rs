@@ -290,6 +290,93 @@ impl Default for Backdrop {
     }
 }
 
+/// Yang ditempelkan di wajah. Tiga terakhir menutup seluruh kepala dan mengikuti mata serta mulut.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
+pub enum Mask {
+    #[default]
+    None,
+    Shades,
+    HeartShades,
+    Cat,
+    Bunny,
+    Crown,
+    PartyHat,
+    Mustache,
+    Flowers,
+    CatHead,
+    BearHead,
+    RobotHead,
+}
+
+impl Mask {
+    pub const ALL: [Mask; 12] = [
+        Mask::None,
+        Mask::Shades,
+        Mask::HeartShades,
+        Mask::Cat,
+        Mask::Bunny,
+        Mask::Crown,
+        Mask::PartyHat,
+        Mask::Mustache,
+        Mask::Flowers,
+        Mask::CatHead,
+        Mask::BearHead,
+        Mask::RobotHead,
+    ];
+    /// Menutup seluruh kepala.
+    pub fn is_avatar(self) -> bool {
+        matches!(self, Mask::CatHead | Mask::BearHead | Mask::RobotHead)
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Mask::None => "Tanpa",
+            Mask::Shades => "Kacamata hitam",
+            Mask::HeartShades => "Kacamata hati",
+            Mask::Cat => "Telinga kucing",
+            Mask::Bunny => "Telinga kelinci",
+            Mask::Crown => "Mahkota",
+            Mask::PartyHat => "Topi pesta",
+            Mask::Mustache => "Kumis",
+            Mask::Flowers => "Mahkota bunga",
+            Mask::CatHead => "Avatar kucing",
+            Mask::BearHead => "Avatar beruang",
+            Mask::RobotHead => "Avatar robot",
+        }
+    }
+}
+
+/// Efek untuk satu wajah di gambar. Semua kekuatan 0..1.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FaceLook {
+    pub smooth: f32,
+    pub glow: f32,
+    pub slim: f32,
+    pub eyes: f32,
+    pub lips: f32,
+    pub lip_color: [u8; 3],
+    pub blush: f32,
+    pub mask: Mask,
+    /// Menyamarkan wajah dengan kotak-kotak besar.
+    pub hide: bool,
+}
+
+impl Default for FaceLook {
+    fn default() -> Self {
+        Self {
+            smooth: 0.4,
+            glow: 0.2,
+            slim: 0.0,
+            eyes: 0.0,
+            lips: 0.0,
+            lip_color: [196, 48, 72],
+            blush: 0.0,
+            mask: Mask::None,
+            hide: false,
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Look {
@@ -310,6 +397,8 @@ pub struct Look {
     pub sharpness: f32,
     pub chroma: Option<Chroma>,
     pub backdrop: Option<Backdrop>,
+    #[serde(default)]
+    pub face: Option<FaceLook>,
 }
 
 impl Look {
@@ -338,6 +427,7 @@ impl Default for Look {
             sharpness: 0.0,
             chroma: None,
             backdrop: None,
+            face: None,
         }
     }
 }

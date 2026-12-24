@@ -461,6 +461,50 @@ pub fn file(ui: &mut Ui, path: &mut std::path::PathBuf, kind: &str, ext: &[&str]
     }
 }
 
+fn face(ui: &mut Ui, look: &mut Option<FaceLook>) {
+    let mut on = look.is_some();
+    if ui.checkbox(&mut on, "Aktif").changed() {
+        *look = on.then(FaceLook::default);
+    }
+    let Some(f) = look else { return };
+    let note = |ui: &mut Ui, t: &str| {
+        ui.add(egui::Label::new(RichText::new(t).size(12.0).color(theme::MUTED)).wrap());
+    };
+    ui.checkbox(&mut f.hide, "Samarkan wajah");
+    if f.hide {
+        note(
+            ui,
+            "Wajah ditutup kotak-kotak besar. Jangan diandalkan untuk merahasiakan identitas: wajah yang menoleh jauh atau baru masuk gambar bisa luput sesaat.",
+        );
+        return;
+    }
+    for (value, name) in [
+        (&mut f.smooth, "Haluskan kulit"),
+        (&mut f.glow, "Cerahkan"),
+        (&mut f.slim, "Tiruskan"),
+        (&mut f.eyes, "Besarkan mata"),
+        (&mut f.blush, "Rona pipi"),
+        (&mut f.lips, "Warna bibir"),
+    ] {
+        row(ui, name, |ui| {
+            ui.add(Slider::new(value, 0.0..=1.0));
+        });
+    }
+    if f.lips > 0.0 {
+        row(ui, "", |ui| {
+            ui.color_edit_button_srgb(&mut f.lip_color);
+        });
+    }
+    row(ui, "Masker", |ui| {
+        ComboBox::from_id_salt("masker").selected_text(f.mask.label()).width(170.0).show_ui(ui, |ui| {
+            for m in Mask::ALL {
+                ui.selectable_value(&mut f.mask, m, m.label());
+            }
+        });
+    });
+    note(ui, "Mengikuti satu wajah yang paling jelas. Pemakaian prosesor bertambah selama aktif.");
+}
+
 fn look(ui: &mut Ui, i: &mut Item) {
     let l = &mut i.look;
     section(ui, "Tampilan");
@@ -544,6 +588,7 @@ fn look(ui: &mut Ui, i: &mut Item) {
             );
         }
     });
+    egui::CollapsingHeader::new("Efek wajah").id_salt("wajah").show(ui, |ui| face(ui, &mut l.face));
     egui::CollapsingHeader::new("Hapus latar warna (green screen)").id_salt("kunci").show(ui, |ui| {
         let mut on = l.chroma.is_some();
         if ui.checkbox(&mut on, "Aktif").changed() {

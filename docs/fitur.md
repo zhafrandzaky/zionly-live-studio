@@ -51,7 +51,7 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 | Layar dan jendela di Wayland | Diuji | Dengan portal tiruan dan PipeWire asli. Dialog KDE dan GNOME belum dicoba | |
 | Jendela di X11 | Diuji | | [1] |
 | Layar dan jendela di Windows | Belum diuji | | [1] |
-| Game layar penuh eksklusif | Belum dibuat | Pakai mode borderless | [4] |
+| Game layar penuh eksklusif | Belum diuji | Lewat sumber Layar, yang di Windows memakai Desktop Duplication, atau mode borderless. Zionly tidak menyusup ke proses game, karena bisa dianggap curang oleh anti-cheat | [4] |
 | Gambar dan video, ulang, suara | Diuji | Tes otomatis | [1] |
 | Teks, warna, gradasi | Diuji | | [1] |
 | Halaman web dan overlay lewat tautan | Diuji | Tes otomatis dengan Chrome | [1], [4] |
@@ -67,7 +67,8 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 | Kecerahan, kontras, saturasi, rona, suhu warna, ketajaman, filter siap pakai | Diuji | Tes otomatis | [3] |
 | Green screen | Diuji | Tes otomatis | [3] |
 | Hapus atau buramkan latar tanpa green screen | Diuji | Tes otomatis dengan foto, belum dengan kamera. Sekitar 18 ms per gambar 1080p | [3] |
-| Efek wajah, masker, avatar | Belum dibuat | | [3] |
+| Efek wajah: haluskan kulit, cerahkan, tiruskan, besarkan mata, rona pipi, warna bibir, samarkan | Diuji | Tes otomatis dengan foto dan gambar, belum dengan kamera. Satu wajah per sumber. Sekitar 10 ms per gambar 720p | [3] |
+| Masker dan avatar yang mengikuti kepala | Diuji | 8 masker dan 3 avatar buatan sendiri. Avatar mengikuti mata dan mulut. Belum dengan kamera | [3] |
 
 ## Audio
 

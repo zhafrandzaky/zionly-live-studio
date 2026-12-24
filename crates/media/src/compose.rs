@@ -17,7 +17,13 @@ pub fn halvings(src: f32, dst: f32) -> u32 {
 }
 
 pub fn needs_prepare(f: &Frame, look: &Look, halvings: u32) -> bool {
-    halvings > 0 || !f.opaque || look.chroma.is_some() || look.backdrop.is_some() || look.has_tone() || look.sharpness > 0.0
+    halvings > 0
+        || !f.opaque
+        || look.chroma.is_some()
+        || look.backdrop.is_some()
+        || look.face.is_some()
+        || look.has_tone()
+        || look.sharpness > 0.0
 }
 
 /// Menerapkan warna, chroma key, dan pemisahan latar, lalu mengubah ke premultiplied dan mengecilkan.

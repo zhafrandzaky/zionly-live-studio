@@ -25,7 +25,7 @@ impl Net {
 static WIDE: LazyLock<Result<Net>> = LazyLock::new(|| Net::load(include_bytes!("../../../assets/model/latar-lebar.onnx"), 256, 144));
 static TALL: LazyLock<Result<Net>> = LazyLock::new(|| Net::load(include_bytes!("../../../assets/model/latar-tinggi.onnx"), 256, 256));
 /// Dua thread cukup untuk model sekecil ini. Kolam bawaan memakai semua inti prosesor.
-static POOL: LazyLock<Arc<ThreadPool>> = LazyLock::new(|| Arc::new(ThreadPool::with_num_threads(2)));
+pub(crate) static POOL: LazyLock<Arc<ThreadPool>> = LazyLock::new(|| Arc::new(ThreadPool::with_num_threads(2)));
 
 /// Peta orang beresolusi kecil. Setiap titik menyimpan garis lurus dari terang piksel ke kejelasan,
 /// sehingga tepinya mengikuti tepi gambar asli saat dibesarkan (guided filter).
@@ -103,7 +103,7 @@ fn shrink(f: &Frame, w: usize, h: usize) -> Vec<[f32; 3]> {
     out
 }
 
-fn luma([r, g, b]: [f32; 3]) -> f32 {
+pub(crate) fn luma([r, g, b]: [f32; 3]) -> f32 {
     0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 
@@ -130,7 +130,7 @@ fn guide(rgb: &[[f32; 3]], mask: &[f32], w: usize, h: usize) -> Vec<[f32; 2]> {
 }
 
 /// Rata-rata kotak, dikerjakan per baris lalu per kolom.
-fn blur<const N: usize>(src: &[[f32; N]], w: usize, h: usize, r: usize) -> Vec<[f32; N]> {
+pub(crate) fn blur<const N: usize>(src: &[[f32; N]], w: usize, h: usize, r: usize) -> Vec<[f32; N]> {
     let pass = |src: &[[f32; N]], len: usize, count: usize, step: usize, jump: usize| {
         let mut out = vec![[0.0; N]; src.len()];
         for line in 0..count {
@@ -159,13 +159,13 @@ fn blur<const N: usize>(src: &[[f32; N]], w: usize, h: usize, r: usize) -> Vec<[
 }
 
 /// Dua titik tetangga dan bobot titik kedua untuk membesarkan `small` titik menjadi `big`.
-fn between(i: usize, big: usize, small: usize) -> (usize, usize, f32) {
+pub(crate) fn between(i: usize, big: usize, small: usize) -> (usize, usize, f32) {
     let p = ((i as f32 + 0.5) * small as f32 / big as f32 - 0.5).clamp(0.0, (small - 1) as f32);
     let a = p as usize;
     (a, (a + 1).min(small - 1), p - a as f32)
 }
 
-fn mix<const N: usize>(a: [f32; N], b: [f32; N], t: f32) -> [f32; N] {
+pub(crate) fn mix<const N: usize>(a: [f32; N], b: [f32; N], t: f32) -> [f32; N] {
     std::array::from_fn(|c| a[c] + (b[c] - a[c]) * t)
 }
 

@@ -32,6 +32,13 @@ Menambah gift:
 
 Gift bernama merek, logo, maskot, tokoh, atau orang ditulis di baris `netral` dan memakai `gift.svg`. Nama aslinya selalu ditampilkan, dan tidak pernah dipetakan ke gift lain.
 
+## Masker wajah (`assets/masks`)
+
+- `viewBox="0 0 400 400"`: lebar wajah 160, titik tengah kedua mata tepat di (200,200), garis bibir di sekitar y 268.
+- Avatar terdiri dari lima berkas: `kepala`, `mata`, `kedip`, `mulut`, dan `buka`. Semuanya memakai kanvas yang sama.
+- Daftarkan di `Mask` (`crates/domain/src/model.rs`) dan `parts` (`crates/media/src/retouch.rs`).
+- Lihat hasilnya: `cargo run -p zionly-media --example lihat_wajah -- foto.png folder`. Pakai gambar wajah buatan atau foto sendiri.
+
 ## Periksa
 
 ```sh

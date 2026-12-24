@@ -1,8 +1,8 @@
-"""Mengubah model segmentasi MediaPipe (.tflite) menjadi ONNX untuk Zionly.
+"""Mengubah model MediaPipe (.tflite) menjadi ONNX untuk Zionly.
 
 Pakai: pip install tflite onnx numpy && python ubah.py masuk.tflite keluar.onnx
 
-Hanya operasi yang dipakai selfie_segmentation yang dikenali. Operasi lain
+Hanya operasi yang dipakai model di folder ini yang dikenali. Operasi lain
 menghentikan skrip supaya model yang salah tidak lolos diam-diam.
 Susunan data diubah dari NHWC ke NCHW dan bobot float16 dijadikan float32.
 """
@@ -83,7 +83,8 @@ for i in range(graph.TensorsLength()):
     if not isinstance(raw, int) and raw.size:
         const[i] = np.frombuffer(raw.tobytes(), DTYPE[t.Type()]).reshape(shape(i))
 
-entry, result = graph.Inputs(0), graph.Outputs(0)
+entry = graph.Inputs(0)
+results = [int(i) for i in graph.OutputsAsNumpy()]
 name[entry] = "gambar"
 
 for n in range(graph.OperatorsLength()):
@@ -134,6 +135,24 @@ for n in range(graph.OperatorsLength()):
         h, w = shape(out)[1:3]
         size = init(f"s{n}", np.array([1, shape(out)[3], h, w], np.int64))
         emit("Resize", [name[a[0]], "", "", size], out, mode="linear", coordinate_transformation_mode=mode)
+    elif kind == "PRELU":
+        slope = const[a[1]].astype(np.float32).transpose(2, 0, 1)
+        emit("PRelu", [name[a[0]], init(f"p{n}", slope)], out)
+    elif kind == "MAX_POOL_2D":
+        o = options(op, tflite.Pool2DOptions)
+        k, s = [o.FilterHeight(), o.FilterWidth()], [o.StrideH(), o.StrideW()]
+        emit("MaxPool", [name[a[0]]], out, kernel_shape=k, strides=s, pads=pads(a[0], out, *k, *s, o.Padding() == 1))
+    elif kind == "PAD":
+        b, h, w, c = const[a[1]].astype(np.int64).reshape(4, 2)
+        emit("Pad", [name[a[0]], init(f"p{n}", np.array([v[side] for side in (0, 1) for v in (b, c, h, w)]))], out)
+    elif kind == "RESHAPE":
+        # Susunan aslinya kanal di belakang, jadi dibalik dulu sebelum diratakan.
+        nodes.append(helper.make_node("Transpose", [name[a[0]]], [f"r{n}"], perm=[0, 2, 3, 1]))
+        emit("Reshape", [f"r{n}", init(f"s{n}", np.array(shape(out), np.int64))], out)
+    elif kind == "CONCATENATION":
+        o = options(op, tflite.ConcatenationOptions)
+        assert len(shape(out)) == 3
+        emit("Concat", [name[i] for i in a], out, o.FusedActivationFunction(), axis=o.Axis())
     elif kind == "CUSTOM" and code.CustomCode() == b"Convolution2DTransposeBias":
         padding, sw, sh = struct.unpack("<3i", op.CustomOptionsAsNumpy().tobytes()[:12])
         w = const[a[1]].transpose(3, 0, 1, 2)
@@ -155,11 +174,13 @@ for n in range(graph.OperatorsLength()):
 
 
 def info(label, i):
-    b, h, w, c = shape(i)
-    return helper.make_tensor_value_info(label, TensorProto.FLOAT, [b, c, h, w])
+    dims = shape(i)
+    if len(dims) == 4:
+        dims = [dims[0], dims[3], dims[1], dims[2]]
+    return helper.make_tensor_value_info(label, TensorProto.FLOAT, dims)
 
 
-g = helper.make_graph(nodes, "selfie_segmentation", [info("gambar", entry)], [info(name[result], result)], inits)
+g = helper.make_graph(nodes, "zionly", [info("gambar", entry)], [info(name[i], i) for i in results], inits)
 m = helper.make_model(g, opset_imports=[helper.make_opsetid("", 14)], ir_version=8)
 onnx.checker.check_model(m)
 onnx.save(m, target)

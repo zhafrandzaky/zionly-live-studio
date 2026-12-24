@@ -3,7 +3,9 @@ use crate::audio::{Media, MixConfig, Mixer, load_sound};
 use crate::backdrop::{Cutout, Matte};
 use crate::compose::{Layer, compose, crossfade, halvings, needs_prepare, prepare, slide};
 use crate::effects::{Director, Shot};
+use crate::face::{Face, Tracked};
 use crate::frame::{Frame, Pool, halve};
+use crate::retouch::{retouch, wear};
 use crate::sources::Sources;
 use crossbeam_channel::{Sender, TrySendError};
 use parking_lot::Mutex;
@@ -13,7 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Weak};
 use std::time::{Duration, Instant};
 use zionly_domain::live::{Feed, LiveEvent};
-use zionly_domain::model::{Backdrop, Chroma, Id, Item, Kind, Look, Orientation, Pose, Project, Scene, Transition};
+use zionly_domain::model::{Backdrop, Chroma, FaceLook, Id, Item, Kind, Look, Orientation, Pose, Project, Scene, Transition};
 
 pub struct VideoMsg {
     pub frame: Arc<Vec<u8>>,
@@ -139,6 +141,7 @@ pub struct Engine {
 struct Prepared {
     done: HashMap<(Id, u32), Filtered>,
     cutouts: HashMap<Id, Cutout>,
+    faces: HashMap<Id, Tracked>,
 }
 
 struct Filtered {
@@ -148,7 +151,7 @@ struct Filtered {
     used: bool,
 }
 
-type Filter = (Option<Chroma>, Option<Backdrop>, [f32; 5], f32);
+type Filter = (Option<Chroma>, Option<Backdrop>, Option<FaceLook>, [f32; 5], f32);
 
 impl Prepared {
     fn get(&mut self, item: &Item, pose: &Pose, scale: f32, raw: Arc<Frame>) -> Arc<Frame> {
@@ -160,7 +163,7 @@ impl Prepared {
         if !needs_prepare(&raw, look, n) {
             return raw;
         }
-        let filter = (look.chroma, look.backdrop, look.tone(), look.sharpness);
+        let filter = (look.chroma, look.backdrop, look.face, look.tone(), look.sharpness);
         if let Some(f) = self.done.get_mut(&(item.id, n))
             && f.source == raw.id
             && f.filter == filter
@@ -168,16 +171,40 @@ impl Prepared {
             f.used = true;
             return f.frame.clone();
         }
-        let frame = Arc::new(match look.backdrop.map(|_| self.cutout(item.id, &raw)).transpose() {
-            Ok(matte) => prepare(&raw, look, n, matte.as_deref()),
+        let (face, retouched) = match look.face {
+            Some(l) => self.face(item, &raw, &l),
+            None => (None, None),
+        };
+        let shown = retouched.as_ref().unwrap_or(&raw);
+        let mut frame = match look.backdrop.map(|_| self.cutout(item.id, &raw)).transpose() {
+            Ok(matte) => prepare(shown, look, n, matte.as_deref()),
             Err(e) => {
                 // Lebih aman kosong daripada memperlihatkan ruangan yang ingin disembunyikan.
                 log::error!("hapus latar {}: {e:#}", item.name);
                 Frame::solid(raw.w, raw.h, [0; 4])
             }
-        });
+        };
+        if let Some((face, l)) = face.zip(look.face) {
+            wear(&mut frame, &face, l.mask, 0.5f32.powi(n as i32));
+        }
+        let frame = Arc::new(frame);
         self.done.insert((item.id, n), Filtered { source: raw.id, filter, frame: frame.clone(), used: true });
         frame
+    }
+
+    /// Wajah untuk dipasangi masker, dan gambar yang wajahnya sudah diubah.
+    fn face(&mut self, item: &Item, raw: &Frame, look: &FaceLook) -> (Option<Arc<Face>>, Option<Frame>) {
+        let tracked = match Tracked::follow(self.faces.remove(&item.id), raw) {
+            Ok(t) => t,
+            Err(e) => {
+                log::error!("efek wajah {}: {e:#}", item.name);
+                return (None, None);
+            }
+        };
+        let face = if look.hide || look.mask.is_avatar() { tracked.cover() } else { tracked.face.clone() };
+        self.faces.insert(item.id, tracked);
+        let retouched = face.as_ref().and_then(|f| retouch(raw, f, look));
+        (face, retouched)
     }
 
     fn cutout(&mut self, id: Id, raw: &Frame) -> anyhow::Result<Arc<Matte>> {
@@ -191,6 +218,7 @@ impl Prepared {
     fn sweep(&mut self) {
         self.done.retain(|_, f| std::mem::take(&mut f.used));
         self.cutouts.retain(|id, _| self.done.keys().any(|(k, _)| k == id));
+        self.faces.retain(|id, _| self.done.keys().any(|(k, _)| k == id));
     }
 }
 
