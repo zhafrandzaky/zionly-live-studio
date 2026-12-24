@@ -61,7 +61,10 @@ pub fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
                         title(ui, if mic { Icon::Mic } else { Icon::Speaker }, &a.name);
                     });
                     if failed.contains(&a.id) {
-                        ui.label(RichText::new("Perangkat tidak bisa dibuka").size(12.0).color(theme::LIVE));
+                        ui.add(egui::Label::new(RichText::new("Tidak bisa dibuka").size(12.0).color(theme::LIVE)).truncate())
+                            .on_hover_text(
+                                "Perangkat ini tidak bisa dibuka. Periksa sambungannya atau pilih perangkat lain di pengaturan audio.",
+                            );
                     } else {
                         meter(ui, level(a.id), STRIP);
                     }

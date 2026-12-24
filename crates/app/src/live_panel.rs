@@ -251,20 +251,31 @@ fn test_mark(ui: &mut Ui, r: &Row) {
     }
 }
 
+const FLOAT_SIZE: egui::Vec2 = egui::vec2(320.0, 460.0);
+
 /// Jendela terpisah yang bisa ditaruh di atas game.
 pub fn floating(app: &mut App, ctx: &egui::Context, p: &mut Project) {
     let id = ViewportId::from_hash_of("chat-mengambang");
+    if app.float_at.is_none() {
+        // Di atas pratinjau, bukan di pojok pilihan sistem yang bisa menutupi daftar sumber. Wayland tidak memberi letak jendela.
+        app.float_at = ctx.input(|i| i.viewport().outer_rect).map(|r| r.right_top() + egui::vec2(-FLOAT_SIZE.x - 360.0, 130.0));
+    }
+    let start = app.float_at;
+    let mut closed_at = None;
     let c = &mut p.settings.chat;
     let level = if c.float_on_top { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal };
-    let builder = ViewportBuilder::default()
+    let mut builder = ViewportBuilder::default()
         .with_title("Chat Zionly")
         .with_app_id("id.zionly.LiveStudio")
-        .with_inner_size([320.0, 460.0])
+        .with_inner_size(FLOAT_SIZE)
         .with_min_inner_size([220.0, 200.0])
         .with_decorations(false)
         .with_transparent(true)
         .with_window_level(level)
         .with_mouse_passthrough(c.float_click_through);
+    if let Some(at) = start {
+        builder = builder.with_position(at);
+    }
     let feed = app.engine.feed.clone();
     ctx.show_viewport_immediate(id, builder, |ui, _| {
         let ctx = ui.ctx().clone();
@@ -307,5 +318,9 @@ pub fn floating(app: &mut App, ctx: &egui::Context, p: &mut Project) {
         if ctx.input(|i| i.viewport().close_requested()) {
             c.floating = false;
         }
+        if !c.floating {
+            closed_at = ctx.input(|i| i.viewport().outer_rect).map(|r| r.min);
+        }
     });
+    app.float_at = closed_at.or(app.float_at);
 }

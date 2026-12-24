@@ -53,6 +53,8 @@ pub struct App {
     /// Sambungkan chat begitu siaran benar-benar berjalan.
     pub chat_after_live: bool,
     pub filter: live_panel::Filter,
+    /// Letak jendela chat mengambang selama aplikasi terbuka.
+    pub float_at: Option<egui::Pos2>,
     /// Nama gift yang diketik di menu kejadian uji.
     pub test_gift: String,
     pub toasts: Vec<(String, Color32, Instant)>,
@@ -151,6 +153,7 @@ impl App {
             usage: Usage::default(),
             chat_after_live: false,
             filter: Default::default(),
+            float_at: None,
             test_gift: "Rose".into(),
             toasts: vec![],
             hotkeys,
@@ -545,7 +548,9 @@ impl eframe::App for App {
         let pad = |x, y| egui::Frame::new().fill(theme::PANEL).inner_margin(egui::Margin::symmetric(x, y));
         Panel::top("atas").exact_size(50.0).frame(pad(14, 4)).show(root, |ui| self.top_bar(ui, &mut p));
         Panel::left("kiri").exact_size(268.0).frame(pad(12, 12)).show(root, |ui| sidebar::show(self, ui, &mut p));
-        Panel::right("kanan").default_size(330.0).size_range(290.0..=460.0).frame(pad(12, 12)).show(root, |ui| {
+        Panel::right("kanan").default_size(330.0).size_range(320.0..=460.0).frame(pad(12, 12)).show(root, |ui| {
+            // Tanpa ini panel mengikuti isi tab yang paling sempit, lalu lebarnya melompat saat berpindah tab.
+            ui.set_min_width(ui.available_width());
             ui.horizontal(|ui| {
                 for (t, name) in [(Tab::Live, "LIVE"), (Tab::Props, "Properti")] {
                     let c = if self.tab == t { theme::TEXT } else { theme::MUTED };
