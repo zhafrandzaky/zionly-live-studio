@@ -1,0 +1,46 @@
+//! Daftar gambar di `assets/gifts`, disertakan ke dalam aplikasi.
+macro_rules! motifs {
+    ($($n:literal)*) => { &[$(($n, include_bytes!(concat!("../../../assets/gifts/", $n, ".svg")))),*] };
+}
+
+/// Nama berkas dan isinya, urut abjad.
+pub const MOTIFS: &[(&str, &[u8])] = motifs! {
+    "accordion" "acorn" "air-dancer" "airdrop" "album" "alien" "anchor" "apple" "aquarius" "aries" "armor" "backpack"
+    "ballet" "balloon" "balloons" "banana" "banana-peel" "baseball-bat" "basket" "bat" "baton" "beanie" "bear"
+    "beating-heart" "bedug" "bee" "bell" "bicycle" "binoculars" "bird" "birthday-cake" "black-paw" "blue-fire" "book"
+    "bottle" "bouquet" "bow" "boxing-gloves" "bracelet" "brain" "broadcast" "bubble-gun" "bubbles" "bumper-car" "bunny"
+    "bus" "butterfly" "cactus" "cake" "calendar" "camera" "campfire" "cancer" "candle" "candy" "candy-cane" "cap" "cape"
+    "capricorn" "capsule" "capybara" "car" "carousel" "carriage" "castle" "cat" "caterpillar" "chair" "chat"
+    "checkered-flag" "cheetah" "chef-hat" "cherry" "chest" "chicken" "chicken-leg" "chili" "circus" "city" "clap"
+    "clarinet" "clock-tower" "cloud" "clover" "cocoa" "coconut" "coffee" "coin" "confetti" "convertible" "cookie"
+    "coral" "corgi" "corn" "cow" "cowboy-hat" "crab" "crate" "crown" "crownfish" "crystal" "crystal-ball"
+    "crystal-crown" "crystal-rod" "cupid" "curry" "dallah" "dandelion" "diamond-heart" "dino" "disco-ball" "djembe"
+    "dog" "dolphin" "door" "doughnut" "dragon" "drop" "drum" "duck" "dumbbell" "eagle" "earth" "egg" "electric-car"
+    "electric-guitar" "elephant" "evil-eye" "fairy-wings" "falcon" "feather" "ferris-wheel" "finger-heart" "fire"
+    "fire-castle" "fireworks" "fish" "fishing-rod" "fist" "flag" "flags" "flamingo" "flower" "flute" "flytrap"
+    "football" "fountain" "fox" "frog" "fruit-basket" "fuji" "galaxy" "gamepad" "gaming-chair" "gate" "gear" "gears"
+    "gem" "gem-gun" "gem-tree" "gemini" "ghost" "gift" "gingerbread" "giraffe" "glider" "goat" "gold-bars" "gold-mic"
+    "gold-rose" "gold-sports-car" "gold-star" "goose" "gorilla" "guitar" "hammer" "hamster" "hand" "hand-heart"
+    "hanging-lights" "harp" "headband" "headphones" "health-potion" "heart" "heart-hood" "hearts" "helmet" "high-hands"
+    "horn" "horse" "hot-air-balloon" "house" "ice-cream" "ice-machine" "iron-rod" "island" "jack-o-lantern" "jellyfish"
+    "jester" "jet" "jets" "journal" "kangaroo" "key" "kick-scooter" "kiss" "kiss-face" "koala" "kolak" "lantern" "latte"
+    "leaf" "leaves" "leo" "leopard" "level-up" "libra" "light-stick" "lighthouse" "lightning" "lightning-blue"
+    "lightning-red" "lion" "lock" "lollipop" "love-glasses" "love-letter" "love-shot" "lute" "lynx" "macaron"
+    "magic-lamp" "makeup" "map" "maracas" "market" "marshmallow" "mask" "medal" "meerkat" "megaphone" "melon-juice"
+    "mermaid" "meteor" "microphone" "mirror" "money-gun" "money-rain" "monkey" "monster" "monster-truck" "moon" "moped"
+    "motorcycle" "mountain" "mushroom" "music-box" "music-note" "mystery-box" "mystic-rod" "necklace" "night" "octopus"
+    "ostrich" "owl" "paint" "palm" "panda" "panpipes" "panther" "paper-crane" "paradise" "parrot" "party-hat"
+    "party-laser" "paw" "peacock" "pearl" "pegasus" "penguin" "perfume" "phoenix" "phone" "piano" "pie" "pirate-ship"
+    "pisces" "planet" "podium" "pond" "pool" "popcorn" "potato" "potion" "prince" "pudding" "puffer" "pumpkin"
+    "pumpkin-carriage" "pyramid" "race-car" "rainbow" "rally-car" "red-carpet" "reindeer" "rice-box" "rice-cone" "ring"
+    "robot" "rocket" "rose" "rose-carriage" "rose-wreath" "sagittarius" "sakura" "sakura-train" "santa-hat" "satellite"
+    "satellite-dish" "sax" "scorpio" "scroll" "seahorse" "seal" "shark" "sheep" "shell" "shield" "shoe" "shooting-star"
+    "shuttle" "silver-sports-car" "skate" "ski-goggles" "sleigh" "sloth" "smile" "snail" "snow-globe" "snowboard"
+    "snowflake" "snowman" "soda" "spaceship" "spaghetti" "sparkles" "speaker" "speedboat" "sports-car" "spotlight"
+    "sprout" "squirrel" "stage" "star" "starfish" "stars" "stopwatch" "strawberry" "submarine" "sun" "sundae"
+    "sunflower" "sunglasses" "sunset" "surprised" "sushi" "swan" "swing" "sword" "tambourine" "target" "tarot" "taurus"
+    "teacup" "tennis" "tent" "throne" "thumbs-up" "tiara" "ticket" "tiger" "tofu" "top-hat" "tower" "traffic-cone"
+    "train" "tree" "treehouse" "trident" "trophy" "trumpet" "turkey" "turntable" "turtle" "ukulele" "umbrella" "unicorn"
+    "veil" "vinyl" "violin" "virgo" "vr" "wand" "watermelon" "wave" "whale" "wings" "wink" "witch-hat" "wolf"
+    "wooden-rod" "wreath" "xmas-tree" "yacht"
+};

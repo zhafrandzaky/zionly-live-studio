@@ -42,7 +42,7 @@ Plus Jakarta Sans untuk semuanya: tebal 500 untuk isi dan 700 untuk judul. Ukura
 
 Kisi 24, garis 1,8, ujung bulat, putih, lalu diwarnai saat digambar. Bentuknya mengikuti kebiasaan umum, misalnya mikrofon untuk mikrofon, dan digambar sendiri. Setiap tombol ikon wajib punya keterangan, yang juga dibacakan pembaca layar.
 
-Gambar gift memakai kisi 64, bidang warna tanpa garis tepi, dan menggambarkan arti namanya. Rose adalah mawar. Gift bernama merek, maskot, atau tokoh memakai ikon kado netral dengan nama aslinya.
+Gambar gift memakai kisi 64 dan menggambarkan arti namanya: Rose adalah mawar. Berbeda dari ikon kontrol, gambar gift timbul, dengan cahaya dari kiri atas, gradasi, bayangan, dan kilau. Nama yang menyebut dua benda mendapat dua gambar, yang kedua lebih kecil di kanan bawah. Gift bernama merek, maskot, atau tokoh memakai ikon kado netral dengan nama aslinya.
 
 ## Tulisan
 

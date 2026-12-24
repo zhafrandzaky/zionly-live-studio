@@ -1,0 +1,715 @@
+# Hubungan nama gift dan gambarnya. Nama yang ditampilkan kepada pengguna tidak pernah diubah.
+#
+# gambar: kata, kata        kata atau rangkaian kata di dalam nama gift
+# *gambar: ...              makhluk hidup, selalu menjadi gambar utama
+# ~gambar: ...              suasana, hanya menjadi gambar kedua kecuali tidak ada yang lain
+# netral: ...               merek, maskot, tokoh, atau orang. Memakai ikon kado.
+# = Nama lengkap: utama + kedua   berlaku untuk nama itu saja
+#
+# Tulis dengan huruf kecil tanpa tanda baca. Bentuk jamak berakhiran s dikenali sendiri.
+
+netral: tiktok, ewc, tom, cooper, blitzy, diny, jollie, rosie, rocky, sage, gerry, twinkle, henry, maggie, adam, leon, lili, sam, chopin, agent honey
+
+*bear: bear, beruang, astrobear
+*bunny: bunny, rabbit, kelinci
+*capybara: capybara
+*cat: cat, kitten, kitty, kucing, meowsic, purrfect
+*cheetah: cheetah
+*corgi: corgi
+*cow: cow, sapi
+*dog: dog, puppy, pup, shiba inu, shiba, anjing
+*elephant: elephant, gajah
+*fox: fox, rubah
+*giraffe: giraffe, jerapah
+*goat: goat, kambing
+*gorilla: gorilla
+*hamster: hamster
+*horse: horse, pony, kuda
+*kangaroo: kangaroo, roo, kanguru
+*koala: koala
+*leopard: leopard, macan tutul
+*lion: lion, singa
+*lynx: lynx
+*meerkat: meerkat
+*monkey: monkey, monyet
+*panda: panda
+*panther: panther
+*reindeer: reindeer, moose, deer, rusa
+*sheep: sheep, lamb, domba
+*sloth: sloth
+*squirrel: squirrel, tupai
+*tiger: tiger, harimau
+*unicorn: unicorn
+*wolf: wolf, serigala
+*alien: alien, earthling
+*bat: bat, batwing
+*bee: bee, hive, lebah
+*bird: bird, burung
+*butterfly: butterfly, butterflies, kupu kupu
+*caterpillar: caterpillar, ulat
+*chicken: chicken, hen, rooster, ayam
+*crab: crab, kepiting
+*crownfish: crownfish
+*dino: dino, dinosaur, dinosaurus
+*dolphin: dolphin, lumba lumba
+*dragon: dragon, naga
+*duck: duck, bebek
+*eagle: eagle, elang
+*falcon: falcon, hawk
+*fish: fish, ikan
+*flamingo: flamingo
+*frog: frog, katak
+*ghost: ghost, spooky, yokai, hantu
+*goose: goose, angsa liar
+*jellyfish: jellyfish, ubur ubur
+*mermaid: mermaid, siren
+*octopus: octopus, gurita
+*ostrich: ostrich
+*owl: owl, burung hantu
+*paradise: bird of paradise, cendrawasih
+*parrot: parrot, beo
+*peacock: peacock, merak
+*pegasus: pegasus
+*penguin: penguin, pinguin
+*phoenix: phoenix
+*puffer: puffer fish
+*seahorse: seahorse, kuda laut
+*seal: seal, anjing laut
+*shark: shark, hiu
+*snail: snail, siput
+*swan: swan, angsa
+*turkey: turkey, gobble
+*turtle: turtle, kura kura
+*whale: whale, paus
+
+rose: rose, rosa, mawar
+gold-rose: gold rose, golden rose
+rose-wreath: rose wreath
+rose-carriage: rose carriage
+bouquet: bouquet, bouquet flower, flower courier, garland, rangkaian bunga
+flower: flower, floral, bloom, blooming, blossom, bunga
+sakura: sakura, cherry blossom
+sunflower: sunflower, bunga matahari
+wreath: wreath, flower headband, garland headpiece
+sprout: sprout, spring, forest beginnings
+dandelion: taraxacum, dandelion
+clover: clover
+leaf: leaf, daun
+leaves: leaves, autumn, maple leaf, maple
+cactus: cactus, desert, kaktus
+palm: palm, tropical, pohon kelapa
+tree: tree, forest, jungle, pohon
+xmas-tree: christmas tree, xmas tree
+gem-tree: diamond tree
+treehouse: treehouse, tree house, rumah pohon
+acorn: acorn
+mushroom: mushroom, shroom, jamur
+pumpkin: pumpkin, labu
+jack-o-lantern: halloween, trick or treat
+pumpkin-carriage: pumpkin carriage
+corn: corn, jagung
+coconut: coconut, kelapa
+strawberry: strawberry, berry
+cherry: cherry
+apple: apple, apel
+banana: banana, pisang
+banana-peel: banana peel
+watermelon: watermelon, semangka
+melon-juice: melon juice, melon shredded
+chili: chili, cabai
+potato: potato, kentang
+fruit-basket: fruit, cornucopia
+egg: egg, sunny side up
+coffee: coffee, cafe, kopi
+latte: latte
+cocoa: cocoa
+soda: juice, juicy, drink, cola, soda, straw
+ice-cream: ice cream, ice cream cone, eskrim, es krim, kerucut es krim
+ice-machine: ice machine, mesin es
+sundae: sundae
+doughnut: doughnut, donut, donat
+cake: cake, kue
+birthday-cake: birthday cake, wishing cake, anniversary
+cookie: cookie, biskuit
+gingerbread: gingerbread
+macaron: macaron
+candy: candy, bubble gum, sweetopia, sugar, permen
+candy-cane: candy cane
+lollipop: lollipop
+marshmallow: marshmallow, mallow
+pudding: pudding
+pie: pie
+popcorn: popcorn
+sushi: sushi
+spaghetti: spaghetti
+chicken-leg: fried chicken
+curry: curry, potluck
+kolak: kolak
+rice-cone: tumpeng, nasi tumpeng
+rice-box: nasi, nasi uduk
+tofu: tofu, tahu, tempe
+bubbles: bubble, bubbly, bubblegum
+capsule: capsule, kapsul
+health-potion: health potion
+potion: potion, ramuan
+
+heart: heart, love, lover, hati, cinta
+hearts: hearts, valentine, sweetheart
+beating-heart: beating heart, heartbeat, talking heartbeat
+diamond-heart: diamond heart, crystal heart
+hand-heart: hand heart, heart hands
+finger-heart: finger heart, jari hati, jari cinta
+heart-hood: heart hood
+love-letter: love letter, letter, mail, email, greeting card, surat
+love-shot: love shot, cupids bow
+love-glasses: love glasses
+cupid: cupid
+kiss: kiss, kisses, ciuman, cium
+kiss-face: blow a kiss, blow kiss, chirpy kisses
+balloon: balloon, balon
+balloons: balloons
+ring: ring, cincin
+bow: bowknot, ribbon, bowtiful, bow, pita
+bracelet: bracelet, gelang
+necklace: necklace, locket, kalung
+pearl: pearl, mutiara
+gem: gem, diamond, berlian, permata
+crystal: crystal, kristal
+crystal-crown: crystal crown
+crystal-rod: crystal rod
+mystic-rod: mystic rod
+iron-rod: iron rod
+wooden-rod: wooden rod
+crown: crown, king, legend crown, mahkota
+tiara: tiara
+prince: prince, pangeran
+cap: cap, topi
+top-hat: hat, hatter
+beanie: beanie, wooly hat, wool hat
+cowboy-hat: cowboy, cowboy hat
+santa-hat: santa, xmas, christmas
+party-hat: party hat, celebration hat, partyhead, celebration, party, pesta
+witch-hat: witch hat, wizard hat, topi penyihir
+helmet: helmet, helm
+headband: headband
+mask: mask, masquerade, topeng
+sunglasses: sunglasses, glasses, kacamata, kacamata hitam
+ski-goggles: ski goggles, goggles
+vr: vr, vr goggles
+veil: veil, bonnet, tudung, tudung pengantin
+cape: cape
+shoe: shoe, sepatu
+backpack: backpack
+perfume: perfume, scent, aerosol, parfum
+makeup: makeup, make up, kotak make up, kotak rias
+mirror: mirror, cermin
+armor: armor, armour
+shield: shield, aegis, guardian
+sword: sword, vindicator, warrior, pedang
+hammer: hammer, viking
+trident: trident, atlantis
+wand: wand, sceptre, scepter, prop
+fist: fist, punch
+boxing-gloves: boxing gloves, boxing, kicker, sarung tinju
+hand: hi, hello, greeting, palm of protection, melambai, tangan
+clap: clap, applause, bravo, kudos
+~megaphone: cheer, cheering
+high-hands: hands up
+thumbs-up: thumbs up, like, jempol
+fairy-wings: fairy wings, fairy
+wings: wings, angel, wing, sayap
+feather: feather
+evil-eye: eye
+
+microphone: mic, microphone, vocal, singing, sing, sings, mikrofon
+gold-mic: gold mic, golden mic
+music-note: music, musical, melody, melodic, song, tune, serenade, sound, concert, not musik, musik
+~music-note: groove, beat, rhythm, rhythmic, dance, vibe
+headphones: headset, headphones
+guitar: guitar, gitar, strummer
+electric-guitar: rock, rocker, rockstar, riff, punk
+ukulele: ukulele, uke, sape
+lute: lute, baglama, phin, semsemia
+violin: violin, cello, strings, kemenche, biola
+piano: piano, pianist, keyboard, keys
+accordion: accordion
+trumpet: trumpet, brass, horn
+sax: sax, saxophone
+clarinet: clarinet
+flute: flute, ney, quena
+panpipes: panpipes
+harp: harp, qanun
+drum: drum, drums
+djembe: djembe
+bedug: bedug, beduk
+tambourine: mirwas
+maracas: maracas
+baton: conductor
+turntable: dj, dj set, pemutar rekaman
+vinyl: vinyl, album
+music-box: music box, kotak musik
+speaker: speaker, bounce speakers, speaker mini
+megaphone: megaphone, shout, shoutout, shout out, siren call
+disco-ball: disco
+light-stick: penlight, glow stick, lightstick, wave lights
+spotlight: spotlight, lights on
+stage: stage, show, panggung
+ballet: ballet
+broadcast: live
+flags: fest, festival
+
+star: star, bintang
+gold-star: superstar, gold star
+stars: starry, stargazer, polaris
+sparkles: sparkle, spark
+~sparkles: shine, shiny, bright, glow, glowing, glorious, gorgeous, marvelous, vibrant, magic, magical, ajaib
+shooting-star: shooting star, meteor shower
+meteor: meteor, bolide
+moon: moon, bulan
+night: night, moonlight, mimpi indah
+sun: sun, sunny, daylight, matahari
+cloud: cloud, sky, awan
+~cloud: dream, dreamy
+umbrella: umbrella, parasol, rain, rainy, payung
+rainbow: rainbow, pelangi
+lightning: lightning, thunder, bolt, petir
+~lightning: power, energy, electro
+lightning-blue: blue lightning
+lightning-red: red lightning
+lightning: yellow lightning
+snowflake: snowflake, snow, snowy, frozen, tundra
+snowman: snowman
+snow-globe: snowglobe, snow globe
+fire: fire, flame, fiery, firelight, api
+blue-fire: ghostfire
+campfire: campfire, firepit, api unggun
+planet: planet, universe, cosmic, space
+galaxy: galaxy, nebula, interstellar, antarbintang, galaksi
+earth: earth, world, globe, dunia
+satellite: satellite
+satellite-dish: satellite dish
+spaceship: ufo, spaceship
+rocket: rocket, roket
+shuttle: shuttle
+crystal-ball: fate
+wave: wave, sea, laut
+coral: coral, karang
+shell: shell, kerang
+starfish: starfish
+drop: drop
+
+gift: gift, surprise, hadiah
+mystery-box: mystery box, mystery, mysterious, box of destiny, secret, monster box
+chest: treasure, treasure box, chest, harta karun
+crate: wooden box, crate
+gold-bars: gold mine, tambang emas, gold
+coin: coin, koin
+money-gun: money gun, pistol uang
+money-rain: money rain, hujan uang
+gem-gun: gem gun, diamond gun
+bubble-gun: bubble gun
+gamepad: gamepad, gamer, game, console, level, press start
+gaming-chair: kursi gaming, gaming chair
+robot: robot, bot, cyber, coinbot
+gear: gear
+gears: gears, reforged
+dumbbell: dumbbell, lift, barbel
+football: soccer, football, goal, sepak bola, sepakbola
+tennis: tennis, tenis
+skate: skate, skateboard
+snowboard: snowboard
+target: target, shoot
+checkered-flag: racing, rally, speedway
+stopwatch: stopwatch, slow motion
+medal: medal, medali
+trophy: trophy, champion, champ, cup, victory, winner, juara, trofi
+podium: ranking
+level-up: level up
+fireworks: fireworks, firework, kembang api
+confetti: confetti, konfeti
+~confetti: pop
+party-laser: party laser
+candle: candle, lilin
+lantern: lantern, lamp
+hanging-lights: hanging lights
+magic-lamp: genie, magic genie
+bell: bell, chime, lonceng
+book: book, novel, story
+journal: journal
+scroll: scroll, poetry
+ticket: ticket, tiket
+tarot: tarot, arcane
+key: key, kunci
+lock: lock, lovers lock, gembok
+door: door, pintu
+gate: gate
+camera: camera, kamera, pose
+binoculars: binoculars, look
+paint: painting, paint
+brain: mind, eureka
+chat: chat, chatting, talk
+fishing-rod: fishing rod, pull rod
+anchor: anchor
+map: map, travel, journey, odyssey, venture, voyage, expedition, perjalanan
+basket: picnic, basket
+paper-crane: paper crane, origami, bangau kertas
+teacup: waktu minum
+traffic-cone: traffic cone
+chair: chair, kursi
+swing: swing, ayunan
+bottle: botol harapan
+flag: flag, bendera
+fuji: fuji
+
+car: car, mobil, taxi
+bumper-car: bombom car, bumper car
+sports-car: sports car, sport car, mobil sport
+silver-sports-car: silver sports car
+gold-sports-car: golden sports car, gold sports car
+race-car: race car, racing car, hot rod, mobil balap
+rally-car: rally car
+convertible: convertible
+electric-car: electric car, compact ev, ev
+monster-truck: monster truck
+bus: bus
+motorcycle: motorcycle, motorbike, chopper bike, cafe racer, sepeda motor, rider
+moped: moped
+kick-scooter: scooter
+bicycle: bicycle, bike, sepeda
+jet: jet, private jet, airplane, plane, flight, pesawat, jet pribadi
+jets: jets, flying jets
+glider: glider
+hot-air-balloon: air balloon, hot air balloon, balon udara
+yacht: yacht, cruiser, ship, kapal
+speedboat: speedboat, perahu cepat, boat
+pirate-ship: pirate, pirate ship, pirates ship, bajak laut, kapal bajak laut
+submarine: submarine, kapal selam
+train: train, kereta
+sakura-train: sakura train
+carriage: carriage, kereta kuda, kereta kencana
+sleigh: sleigh
+ferris-wheel: ferris wheel, bianglala, amusement park
+carousel: carousel, korsel
+circus: circus, clown
+castle: castle, kingdom, kindom, palace, kastil, istana
+city: city, kota
+house: house, home, rumah
+pyramid: pyramid, pharaoh, piramida
+clock-tower: big ben
+tower: tower
+mountain: mountain, gunung
+island: island, beach, seaside, coast, pantai
+sunset: sunset
+pool: pool, kolam
+throne: throne
+red-carpet: red carpet
+lighthouse: beacon, lighthouse
+fountain: fountain
+tent: tent
+market: market
+pond: pond
+paw: paw
+black-paw: black paw
+smile: happy, joy, laugh, smile, funny, senyum
+wink: wink
+
+aries: aries
+taurus: taurus, tauro
+gemini: gemini, geminis
+cancer: cancer
+leo: leo
+virgo: virgo
+libra: libra
+scorpio: scorpio, escorpio
+sagittarius: sagittarius, sagitario
+capricorn: capricorn, capricornio
+aquarius: aquarius, acuario, akuarius
+pisces: pisces, piscis
+
+= 2026: calendar + sparkles
+= 2027!: calendar + sparkles
+= 3rd Anniversary: birthday-cake + confetti
+= A Fun House: house + balloons
+= A Shard of Hope: crystal + sparkles
+= Air Dancer: air-dancer
+= Album Ajaib: album + sparkles
+= Amped Up: speaker + lightning
+= Animal Band: panda + guitar
+= Antarbintang: galaxy + rocket
+= Anybody Home?: door + house
+= Backing Monkey: monkey + microphone
+= Balloon Crown: balloons + crown
+= Balloon Gift Box: gift + balloons
+= Balon Joget: air-dancer
+= Batting Cutie: baseball-bat
+= Beat Wings: wings + music-note
+= Become Kitten: cat + headband
+= Berlin: tower + star
+= Beacon: lighthouse
+= Bird of Paradise: paradise
+= Blast Drum: drum + lightning
+= Blazing Impact: meteor + fire
+= Blooming Ribbons: bow + flower
+= Blow Bubbles: bubbles + smile
+= Boxing Gloves: boxing-gloves
+= Brazilian Vibe Cap: cap + maracas
+= Bruiser: fist + lightning
+= Bunga cermin: mirror + flower
+= Bunny DJ: bunny + headphones
+= Captured Vocals: camera + microphone
+= Cheering Towel: flag + megaphone
+= Bunga Tumpa: bouquet + sparkles
+= By the Glaziers: mountain + snowflake
+= Car Drifting: sports-car + checkered-flag
+= Catrina: mask + rose
+= Celebration Tape: confetti + party-hat
+= Charmer Bow: bow + sparkles
+= Chasing the Dream: shooting-star + night
+= Cheeky Pup: dog + wink
+= Cheer For You: megaphone + heart
+= Cheer You Up: smile + megaphone
+= Chicken and Cola: chicken-leg + soda
+= Club Cheers: teacup + heart
+= Club Power: shield + lightning
+= Club Victory: trophy + shield
+= coldy: snowflake
+= Come On!: megaphone + lightning
+= Community Power: high-hands + lightning
+= Confetti Bear: bear + confetti
+= Cookie Clique: cookie + heart
+= Courage potion: potion + shield
+= Craft Dreamer: paint + night
+= Creator Adores: camera + heart
+= Creator Dazzles: camera + sparkles
+= Creator Picnics: camera + basket
+= Creator Serenades: camera + guitar
+= Creator Survives: camera + campfire
+= Creator Travels: camera + map
+= Crying banana: banana + drop
+= Curry Table: curry
+= Cursed Kick: shoe + ghost
+= Dance: ballet + music-note
+= Dancing Flower: sunflower + music-note
+= Danger Door: door + lightning
+= Daylight Debut: stage + sun
+= Desert Survivals: cactus + campfire
+= Devoted Heart: heart + ring
+= Diva Feathers: feather + gold-mic
+= Divine Fingers: hand + sparkles
+= Do Not Blow: candle + fire
+= Dream Big: night + sparkles
+= Drum Genius: drum + brain
+= Echo Mom: kangaroo + microphone
+= Eagle: eagle
+= Electro Vibes: turntable + lightning
+= Embrace Destiny: crystal-ball + heart
+= Encore Clap: clap + music-note
+= Energy Capsule: capsule + lightning
+= Energy Drop: drop + lightning
+= Enigmatic Creed: mask + crystal
+= Epic GG: gamepad + trophy
+= Eye for an Eye: evil-eye
+= Eye on the Ball: football + evil-eye
+= Face-pulling: surprised
+= Fan Cat: cat + light-stick
+= FEST Dancer: flags + ballet
+= Fiesta Accordion: accordion + confetti
+= Fluffy Buddies: sheep + heart
+= Freestyle: microphone + skate
+= Friendship Necklace: necklace + heart
+= Future City: city + spaceship
+= Future Encounter: spaceship + star
+= Future Journey: shuttle + map
+= G.O.A.T. Busker: goat + guitar
+= Galaxy's Bestest: medal + galaxy
+= Galaxy Globe: galaxy + earth
+= Gamer's EVE: gamepad + night
+= Garland: hanging-lights
+= Gembok dan Kunci: lock + key
+= Getting Ready: makeup + mirror
+= GG: gamepad
+= Gimme The Mic: gold-mic + hand
+= Glow Chant: light-stick + sparkles
+= Go Popular: megaphone + star
+= GOAT: goat
+= Good Afternoon: coffee + sun
+= Glorious Chef: chef-hat
+= Goal Highlight: football + spotlight
+= Go Hamster: hamster + checkered-flag
+= Golden Party: party-hat + gold-bars
+= Happy New Year: fireworks + party-hat
+= Happy Party: party-hat + smile
+= Heart KSA: heart
+= Heart Me Flex: heart + dumbbell
+= Heart Puff: heart + cloud
+= Healing Sape: ukulele + leaf
+= Here We Go: rocket + checkered-flag
+= Hip-Hop Hen: chicken + cap
+= Hood of Good: cape + heart
+= Hug It Better: bear + heart
+= I Like What I See: binoculars + thumbs-up
+= I Love You: heart + rose
+= Ignition Check: car + key
+= Invincible Like: thumbs-up + shield
+= Iron Resolve: armor + fire
+= Ivory Grace: feather + pearl
+= Jakarta Roundabout: fountain + city
+= Joker Ball: jester
+= Joy Floats: balloons + smile
+= Kereta: train
+= Keeper of the Stars: gold-star + key
+= Labor Power: hammer + gear
+= Last Riff Roar: electric-guitar + lion
+= Legend Rider: motorcycle + crown
+= Legends Scroll: scroll + crown
+= Let 'Em Cook: chef-hat + fire
+= Let Fate Speak: crystal-ball + tarot
+= Lightbearer: lantern + sun
+= Like-Pop: thumbs-up + confetti
+= Little Crown: crown
+= LIVE Fest Grand Finale: fireworks + flags
+= LUVE Cheer: heart + megaphone
+= LUVX Cheer: heart + light-stick
+= Live Up Earth: earth + broadcast
+= Look Up: binoculars + star
+= Lost in Your Music: headphones + heart
+= Love Call: phone + heart
+= Love in Scent: perfume + heart
+= Lovely to Have You: heart + hand
+= Lucky Airdrop Box: airdrop
+= Manifesting: sparkles + night
+= Mantap: thumbs-up + sparkles
+= Match Maniac: gamepad + fire
+= Match Master: gamepad + crown
+= Massage: high-hands + sparkles
+= Mate Melody: teacup + music-note
+= Mic Champ: gold-mic + trophy
+= Misty Maniac: cloud + ghost
+= Money Rain: money-rain
+= Monster Box!: mystery-box + ghost
+= Mountain Baby: mountain
+= Munch Monster: monster
+= Music on Stage: stage + music-note
+= My Dream Stage: stage + night
+= Name shoutout: megaphone + star
+= Naughty Chicken: chicken + wink
+= New Year Miracle: fireworks + sparkles
+= Nigel's Bike: bicycle
+= Nusantara Coin: coin
+= Nusantara Treasure: chest + island
+= October: calendar + leaves
+= Oldies: vinyl
+= Old Famous Car: car + star
+= Onsen Capybara: capybara + drop
+= Origami: paper-crane
+= Overreact: surprised + lightning
+= Pad Master: gamepad + star
+= Peeka-Bro: surprised + hand
+= Perangkap Lalat: flytrap
+= Pesta Kolam: pool + balloons
+= Phin Bloom: lute + flower
+= Pinch Face: smile + hand
+= Planet dan Antarbintang: planet + rocket
+= Play for You: piano + heart
+= Pop: confetti
+= Pop Parrot: parrot + music-note
+= Premium Shuttle: shuttle + star
+= Proof of the King: crown + scroll
+= Puppy Kisses: dog + kiss
+= Ray Serenade: sun + music-note
+= Rhythm Bot: robot + music-note
+= Rhythm Crown: crown + music-note
+= Rock n Roll: electric-guitar
+= Rock Demon: electric-guitar + fire
+= Rookies Cup: trophy
+= Rotary Backpack: backpack + gear
+= Rust Reforged: gears + hammer
+= Side by Side: hearts
+= Single Strike: sword + lightning
+= Sky Drift: glider + cloud
+= Smile Latte: latte + smile
+= Snowball game: snowflake + football
+= Songs of LIVE: microphone + music-note
+= Sour Buddy: candy + surprised
+= Spark: sparkles
+= Spin Seal: seal + football
+= Stabilizer: camera + gear
+= Stage Dive: stage + high-hands
+= Stage Wiggle: stage + music-note
+= Star Throne: throne + star
+= Stay Warm: beanie + cocoa
+= Steady on the Beam: ballet + medal
+= Stinging Bee: bee
+= Stormwave Armor: armor + wave
+= Strong Finish: checkered-flag + dumbbell
+= Style Me Up: makeup + sparkles
+= Summer Fuji Mountain: fuji + sun
+= Summoning Horn: horn
+= Sunset in Bali: sunset + palm
+= Super Dad: cape + thumbs-up
+= Super Popular: gold-star + megaphone
+= Superwoman: cape + star
+= Sweet Flutter: butterfly + candy
+= Sweet Memories: camera + heart
+= Take the Mic: microphone + hand
+= Team Bracelet: bracelet
+= Tempe Tofu: tofu
+= Tempo Flute: flute + music-note
+= The Trial of Sea: trident + wave
+= Trending Figure: medal + sparkles
+= Triple Thunder: lightning + cloud
+= Tsar: crown + castle
+= Under Control: gamepad + shield
+= United Heart: heart + high-hands
+= Valiant Odyssey: shield + map
+= Vindicator: sword + shield
+= Wakey Mallow: marshmallow + sun
+= Wanted a Treat?: candy + jack-o-lantern
+= Wanted Stars: scroll + star
+= Welcome Dallah: dallah
+= Which Bro?: mystery-box + smile
+= Wild Mic: microphone + fire
+= Wobbler: air-dancer
+= Work Hard Play Harder: gears + gamepad
+= XXXL Flowers: bouquet
+= You Are Wanted!: scroll + heart
+= You're Amazing: gold-star + heart
+= You're awesome: thumbs-up + gold-star
+= You're So Fly: wings + sunglasses
+= Zeus: lightning + crown
+= Aurora Groove: night + music-note
+= Budding Heart: heart + sprout
+= City Pop: city + music-note
+= Community Heart: heart + high-hands
+= Crystal Dreams: crystal + night
+= Cub on Clouds: lion + cloud
+= DJ Wave: turntable + wave
+= Epic Pianist: piano + star
+= FEST Explorer: flags + map
+= FEST Musician: flags + guitar
+= FEST Showtime!: flags + stage
+= Firelight Kingdom: fire-castle
+= Fly Love: heart + wings
+= Forest Elf: tree + sparkles
+= Hall of Stars: gold-star + stage
+= Halloween Idol: jack-o-lantern + microphone
+= Heart Gaze: heart + evil-eye
+= Lover's Lock: lock + heart
+= Magic Rhythm: wand + music-note
+= Magic World: earth + sparkles
+= Mark of Love: heart + star
+= Marked with Love: heart + paint
+= Power Chip: coin + lightning
+= Power Veil: veil + lightning
+= Rose Busker: rose + guitar
+= Rose Hand: rose + hand
+= Rose Soundwave: rose + music-note
+= Sands of Power: pyramid + lightning
+= Secret Tree: tree + sparkles
+= Shine Bright: sparkles + sun
+= Sparkle Dance: ballet + sparkles
+= Sunset Speedway: sunset + checkered-flag
+= Surat Ajaib: love-letter + sparkles
+= Surfing Penguin: penguin + wave
+= Talking Heartbeat: beating-heart + chat
+= Treasured Voice: microphone + gem

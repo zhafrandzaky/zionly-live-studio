@@ -58,7 +58,7 @@ jobs:
       - run: choco install ffmpeg -y --no-progress
       - name: Laporan perangkat
         shell: bash
-        run: ./target/release/zionly-live-studio.exe --periksa | cat
+        run: ./target/release/zionly-live-studio.exe --periksa | tee laporan.txt && grep -q '^Uji rekam *berhasil' laporan.txt
       # Runner Windows punya desktop, jadi jendela sungguhan bisa dibuka dan difoto.
       - name: Buka aplikasi
         shell: pwsh

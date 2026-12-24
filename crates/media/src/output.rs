@@ -189,21 +189,9 @@ fn run_once(
     let audio_url = format!("tcp://{}", listener.local_addr()?);
     let mut c = ffmpeg::ffmpeg();
     c.args(["-progress", "pipe:1", "-stats_period", "0.5"]).args(ffmpeg::pre_args(enc));
-    c.args([
-        "-thread_queue_size",
-        "8",
-        "-f",
-        "rawvideo",
-        "-pix_fmt",
-        "rgba",
-        "-s",
-        &format!("{}x{}", cfg.w, cfg.h),
-        "-r",
-        &cfg.fps.to_string(),
-        "-i",
-        "pipe:0",
-    ]);
-    c.args(["-thread_queue_size", "512", "-f", "s16le", "-ar", "48000", "-ac", "2", "-i", &audio_url]);
+    // Hanya opsi masukan yang ada di semua versi. FFmpeg 9 menolak `-thread_queue_size` di sini.
+    c.args(["-f", "rawvideo", "-pix_fmt", "rgba", "-s", &format!("{}x{}", cfg.w, cfg.h), "-r", &cfg.fps.to_string(), "-i", "pipe:0"]);
+    c.args(["-f", "s16le", "-ar", "48000", "-ac", "2", "-i", &audio_url]);
     c.args(["-map", "0:v", "-map", "1:a"]).args(ffmpeg::video_args(enc, cfg.video_kbps, cfg.fps));
     c.args(["-c:a", "aac", "-b:a", &format!("{}k", cfg.audio_kbps)]);
     if secret.is_some() {

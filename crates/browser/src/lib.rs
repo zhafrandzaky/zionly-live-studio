@@ -1,6 +1,8 @@
 //! Mengendalikan Chrome, Chromium, atau Edge yang sudah terpasang lewat protokol DevTools.
 //!
 //! Peramban dijalankan apa adanya: tidak ada penyamaran dan tidak ada pemeriksaan situs yang dilewati.
+mod leash;
+
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
@@ -121,7 +123,7 @@ impl<'a> Browser<'a> {
         if unsafe { libc::geteuid() } == 0 {
             c.arg("--no-sandbox");
         }
-        let child = c.arg("about:blank").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
+        let child = leash::spawn(c.arg("about:blank").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()))?;
         let mut guard = KillOnDrop(Some(child));
         let end = Instant::now() + Duration::from_secs(20);
         let (port, path) = loop {

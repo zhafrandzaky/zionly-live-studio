@@ -27,7 +27,7 @@ Tutup dan buka lagi Terminal, lalu buka `zionly-live-studio.exe`.
 2. **Gambar.** Kamera dan layar muncul di kedua kanvas. Di Wayland, dialog sistem meminta memilih layar.
 3. **Sunting.** Pindah, ubah ukuran, putar, dan potong (Ctrl sambil menarik sisi) sebuah sumber. Tekan Ctrl+Z.
 4. **Suara.** Level mikrofon bergerak saat bicara, dan level Suara komputer bergerak saat memutar musik.
-5. **Gift.** Panel LIVE, Lainnya, Kirim kejadian uji, Gift Rose. Alert dan panel menampilkan mawar dengan nama Rose.
+5. **Gift.** Panel LIVE, Lainnya, Kirim kejadian uji, lalu tulis nama gift dan tekan Kirim gift. Alert, kotak chat, dan panel menampilkan gambar dan nama gift itu.
 6. **Jendela mengambang.** Tekan ikon jendela di panel LIVE, geser, lalu ubah latarnya lewat Atur.
 7. **Rekam.** Rekam 30 detik, hentikan, lalu putar hasilnya di folder Zionly.
 8. **LIVE.** Bila akun punya akses, mulai LIVE dan sambungkan chat. Ini bagian yang paling perlu dicoba, karena belum pernah diuji dengan TikTok sungguhan.
@@ -37,6 +37,7 @@ Tutup dan buka lagi Terminal, lalu buka `zionly-live-studio.exe`.
 | Lingkungan | Yang diuji |
 | --- | --- |
 | Ubuntu 24.04, X11, tanpa GPU | Semua tes otomatis, antarmuka, rekam, siaran RTMP lokal |
+| FFmpeg 6.1 dan 9.1 di Ubuntu 24.04 | Rekam potret dan lanskap bersamaan, siaran RTMP lokal, sambung ulang |
 | Ubuntu 24.04, Wayland (sway), tanpa GPU | Antarmuka dan tangkapan lewat portal tiruan |
 
 Belum diuji: KDE dan GNOME di Wayland, kamera, encoder GPU, Windows dengan layar, dan LIVE TikTok sungguhan.

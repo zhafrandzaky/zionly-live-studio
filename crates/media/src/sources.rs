@@ -2,6 +2,7 @@
 use crate::audio::{ChanBuf, read_f32};
 use crate::ffmpeg;
 use crate::frame::{Frame, read_pnm};
+use crate::gifts::GiftPictures;
 use crate::platform;
 use crate::text::{TextRenderer, gradient};
 use crate::web;
@@ -10,7 +11,6 @@ use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::io::{BufReader, Read};
 use std::net::TcpListener;
-use std::path::PathBuf;
 use std::process::{Child, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -92,7 +92,7 @@ pub struct Sources {
     /// Alert yang sedang tampil per sumber: nomor kejadian dan waktu mulainya.
     alerts: HashMap<Id, (u64, Instant)>,
     pub gifts: Vec<GiftMedia>,
-    pictures: HashMap<PathBuf, Option<Arc<Frame>>>,
+    pictures: GiftPictures,
     /// Kejadian yang alert-nya baru saja mulai tampil, untuk memutar suaranya.
     pub started: Vec<Row>,
     text: TextRenderer,
@@ -175,23 +175,15 @@ impl Sources {
             }
             Kind::Alert { color, style, .. } => {
                 let row = alert?;
-                let path = match &row.event {
-                    LiveEvent::Gift { name, .. } => {
-                        self.gifts.iter().find(|g| g.gift.eq_ignore_ascii_case(name)).and_then(|g| g.image.clone())
-                    }
+                let picture = match &row.event {
+                    LiveEvent::Gift { name, .. } => self.pictures.of(name, &self.gifts),
                     _ => None,
                 };
-                let picture =
-                    path.and_then(|p| self.pictures.entry(p.clone()).or_insert_with(|| Frame::load(&p).ok().map(Arc::new)).clone());
-                let picture = picture.or_else(|| match &row.event {
-                    LiveEvent::Gift { name, .. } => crate::gifts::icon(name, 128).map(Arc::new),
-                    _ => None,
-                });
                 t.alert(size, &row.event, *color, style, picture.as_deref())
             }
             Kind::ChatBox { gifts, color, style, .. } => {
                 let rows = feed.rows.iter().filter(|r| *gifts || matches!(r.event, LiveEvent::Chat { .. }));
-                t.chat_box(size, rows, *color, style)
+                t.chat_box(size, rows, *color, style, |name| self.pictures.of(name, &self.gifts))
             }
             Kind::Ranking { rows, color, style } => t.ranking(size, &feed.ranking((*rows).clamp(1, 10) as usize), *color, style),
             Kind::Poll { question, options, color, style } => t.poll(size, question, options, &feed.poll.counts(), *color, style),

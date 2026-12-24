@@ -143,9 +143,19 @@ pub fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
                         streak: String::new(),
                         finished: true,
                     };
+                    ui.horizontal(|ui| {
+                        ui.add(
+                            egui::TextEdit::singleline(&mut app.test_gift)
+                                .hint_text("Nama gift")
+                                .desired_width(150.0)
+                                .align(egui::Align2::LEFT_CENTER),
+                        );
+                        let name = app.test_gift.trim();
+                        if ui.add_enabled(!name.is_empty(), egui::Button::new("Kirim gift")).clicked() {
+                            app.engine.feed.lock().apply(gift(name, 5, 1), now_ms(), true);
+                        }
+                    });
                     for (label, e) in [
-                        ("Gift Rose x5", gift("Rose", 5, 1)),
-                        ("Gift Lion x1", gift("Lion", 1, 29999)),
                         ("Pengikut baru", LiveEvent::Follow { user: "Penguji".into() }),
                         ("LIVE dibagikan", LiveEvent::Share { user: "Penguji".into() }),
                         ("Chat", LiveEvent::Chat { user: "Penguji".into(), text: "Halo, ini pesan uji".into() }),

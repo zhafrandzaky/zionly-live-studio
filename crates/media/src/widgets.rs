@@ -1,6 +1,7 @@
 //! Widget LIVE: target, alert, kotak chat, peringkat, dan polling.
 use crate::frame::Frame;
 use crate::text::{Layout, TextRenderer, blit, rounded};
+use std::sync::Arc;
 use zionly_domain::live::{LiveEvent, Row};
 use zionly_domain::model::TextStyle;
 
@@ -41,12 +42,24 @@ impl Canvas {
     fn picture(&mut self, f: &Frame, x: usize, y: usize, side: usize) {
         let k = side as f32 / f.w.max(f.h) as f32;
         let (w, h) = (((f.w as f32 * k) as usize).max(1), ((f.h as f32 * k) as usize).max(1));
-        let px = (0..h).flat_map(|py| (0..w).map(move |px| (px, py)));
-        let px = px.flat_map(|(a, b)| {
-            let i = ((b * f.h / h) * f.w + a * f.w / w) * 4;
-            <[u8; 4]>::try_from(&f.data[i..i + 4]).unwrap_or_default()
-        });
-        let l = Layout { w, h, px: px.collect() };
+        // Rata-rata semua titik asal yang tertutup, dengan bobot kejelasan supaya tepinya tidak menghitam.
+        let span = |i: usize, to: usize, from: usize| i * from / to..((i + 1) * from).div_ceil(to);
+        let mut px = Vec::with_capacity(w * h * 4);
+        for (py, x) in (0..h).flat_map(|py| (0..w).map(move |px| (py, px))) {
+            let (rows, cols) = (span(py, h, f.h), span(x, w, f.w));
+            let count = (rows.len() * cols.len()) as u32;
+            let mut sum = [0u32; 4];
+            for i in rows.flat_map(|sy| cols.clone().map(move |sx| (sy * f.w + sx) * 4)) {
+                let a = u32::from(f.data[i + 3]);
+                for (s, v) in sum.iter_mut().zip(&f.data[i..i + 3]) {
+                    *s += u32::from(*v) * a;
+                }
+                sum[3] += a;
+            }
+            let a = sum[3].max(1);
+            px.extend([sum[0] / a, sum[1] / a, sum[2] / a, sum[3] / count].map(|v| v as u8));
+        }
+        let l = Layout { w, h, px };
         self.put(&l, x + (side - w) / 2, y + (side - h) / 2, w);
     }
     fn finish(self) -> Frame {
@@ -83,11 +96,22 @@ impl TextRenderer {
             Some(p) => c.picture(p, 44, 40, 120),
             None => icon.draw(&mut c, 52.0, 48.0, color),
         }
-        let who = self.layout(user, &flat(st, 54.0, st.color, true), None);
-        let what = self.layout(&line, &flat(st, 38.0, MUTED, false), None);
-        c.put(&who, 176, 30, size.0 - 200);
-        c.put(&what, 176, 108, size.0 - 200);
+        let room = size.0 - 200;
+        let who = self.fit(user, &flat(st, 54.0, st.color, true), room);
+        let what = self.fit(&line, &flat(st, 38.0, MUTED, false), room);
+        c.put(&who, 176, 30, room);
+        c.put(&what, 176, 108, room);
         c.finish()
+    }
+
+    /// Satu baris yang dikecilkan bila kepanjangan, supaya nama gift dan jumlahnya tetap terbaca utuh.
+    fn fit(&mut self, text: &str, st: &TextStyle, room: usize) -> Layout {
+        let line = self.layout(text, st, None);
+        if line.w <= room {
+            return line;
+        }
+        let size = (st.size * room as f32 / line.w as f32 * 0.98).max(st.size * 0.5);
+        self.layout(text, &TextStyle { size, ..st.clone() }, None)
     }
 
     /// Baris terbaru di bawah; baris yang tidak muat dibuang dari atas.
@@ -97,27 +121,33 @@ impl TextRenderer {
         rows: impl DoubleEndedIterator<Item = &'a Row>,
         color: [u8; 4],
         st: &TextStyle,
+        mut picture: impl FnMut(&str) -> Option<Arc<Frame>>,
     ) -> Frame {
         let mut c = Canvas::new(size);
         let mut bottom = size.1;
         for r in rows.rev() {
-            let (user, text) = match &r.event {
-                LiveEvent::Chat { user, text } => (user, text.clone()),
-                LiveEvent::Gift { user, name, count, diamonds_each, .. } => (user, gift_line(name, *count, *diamonds_each)),
+            let (user, text, icon) = match &r.event {
+                LiveEvent::Chat { user, text } => (user, text.clone(), None),
+                LiveEvent::Gift { user, name, count, diamonds_each, .. } => (user, gift_line(name, *count, *diamonds_each), picture(name)),
                 _ => continue,
             };
             let ts = st.size.clamp(18.0, 44.0);
+            let side = (ts * 1.9) as usize;
+            let left = if icon.is_some() { side + 26 } else { 16 };
             let who = self.layout(&short(user, 24), &flat(st, ts * 0.8, color, true), None);
-            let body = self.layout(&short(&text, 160), &flat(st, ts, st.color, st.bold), Some(size.0 as f32 - 56.0));
+            let body = self.layout(&short(&text, 160), &flat(st, ts, st.color, st.bold), Some(size.0.saturating_sub(left + 40) as f32));
             let h = who.h + body.h + 16;
             if h + 10 > bottom {
                 break;
             }
             let top = bottom - h;
-            let w = (who.w.max(body.w) + 36).min(size.0);
+            let w = (left + who.w.max(body.w) + 20).min(size.0);
             c.rect([0.0, top as f32, w as f32, bottom as f32], 18.0, PANEL);
-            c.put(&who, 16, top + 8, size.0 - 32);
-            c.put(&body, 16, top + 8 + who.h, size.0 - 32);
+            if let Some(icon) = icon {
+                c.picture(&icon, 14, top + h.saturating_sub(side) / 2, side);
+            }
+            c.put(&who, left, top + 8, size.0 - left - 16);
+            c.put(&body, left, top + 8 + who.h, size.0 - left - 16);
             bottom = top - 10;
         }
         c.finish()
@@ -235,6 +265,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn long_gift_lines_shrink_to_fit() {
+        let (mut t, st) = (TextRenderer::default(), flat(&TextStyle::default(), 38.0, MUTED, false));
+        let line = "mengirim Look! Meteor Shower Rosie the Rose Bean x99 (296.901 koin)";
+        assert!(t.layout(line, &st, None).w > 700);
+        assert!(t.fit(line, &st, 700).w <= 700);
+    }
+
+    #[test]
     fn numbers_are_grouped() {
         assert_eq!([0, 999, 1000, 1234567].map(group), ["0", "999", "1.000", "1.234.567"]);
     }
@@ -257,10 +295,11 @@ mod tests {
             streak: "".into(),
             finished: true,
         };
-        let row = Row { seq: 1, at_ms: 0, event: LiveEvent::Chat { user: long.clone(), text: long.clone() }, test: false };
+        let row = |event| Row { seq: 1, at_ms: 0, event, test: false };
+        let rows = [row(LiveEvent::Chat { user: long.clone(), text: long.clone() }), row(e.clone())];
         t.goal((900, 168), &long, u64::MAX, 0, [255; 4], &st);
         assert_eq!(t.alert((900, 200), &e, [255; 4], &st, Some(&Frame::solid(3, 900, [9; 4]))).w, 900);
-        t.chat_box((760, 168), [row].iter(), [255; 4], &st);
+        t.chat_box((760, 1200), rows.iter(), [255; 4], &st, |_| Some(Arc::new(Frame::solid(192, 192, [9; 4]))));
         t.ranking((640, 172), &[(long.clone(), u64::MAX)], [255; 4], &st);
         t.poll((820, 216), &long, std::slice::from_ref(&long), &[], [255; 4], &st);
     }

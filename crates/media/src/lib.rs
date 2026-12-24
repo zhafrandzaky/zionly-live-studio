@@ -4,6 +4,7 @@ pub mod compose;
 pub mod engine;
 pub mod ffmpeg;
 pub mod frame;
+mod gift_motifs;
 pub mod gifts;
 pub mod output;
 pub mod platform;

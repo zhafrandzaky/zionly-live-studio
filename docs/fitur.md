@@ -112,11 +112,19 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 
 ## Gambar gift
 
-Tiga puluh empat gambar sudah ada:
+Ada 415 gambar asli Zionly di `assets/gifts`. Nama yang menyebut dua benda memakai dua gambar sekaligus.
 
-Rose, Heart, Hand Hearts, Finger Heart, Ice Cream Cone, Thumbs Up, Doughnut, Cap, Paper Crane, Sunglasses, Confetti, Perfume, Star, Football, Mic, Coffee, Cake Slice, Rainbow, Lightning, Crown, Whale, Lion, Rocket, Castle, Balloon, Gem, Swan, Fireworks, Car, Train, Galaxy, Money Gun, Game Controller, dan Bear.
+Cakupannya diperiksa terhadap 979 nama gift yang ditemukan dari daftar publik pada 25 Desember 2026, termasuk nama Indonesia. Daftarnya ada di `crates/media/tests/data/nama-gift.txt`.
 
-Gift lain, termasuk yang memakai nama merek atau tokoh, tampil dengan ikon kado dan nama aslinya. Daftar gift TikTok berbeda per wilayah dan terus berubah, jadi cakupannya tidak akan pernah penuh.
+| Hasil | Jumlah |
+| --- | --- |
+| Punya gambar sesuai arti namanya | 909 |
+| Ikon kado, karena memakai nama merek, maskot, tokoh, atau orang | 69 |
+| Ikon kado, karena arti namanya tidak diketahui (Silver Champopo) | 1 |
+
+Gift di luar daftar tetap mendapat gambar bila ada kata yang dikenali, dan ikon kado bila tidak. Nama asli, jumlah, dan nilai koinnya selalu tampil. Daftar gift TikTok berbeda per wilayah dan terus berubah.
+
+Sumber nama: [Live Flyer](https://liveflyer.app/gifts), [TikZenx](https://tikzenx.com/gifts), [Coinvertify](https://coinvertify.com/tiktok-gifts), [TikMonitor](https://tikmonitor.com/gifts), [IDN Times](https://www.idntimes.com/), dan [Eraspace](https://eraspace.com/).
 
 ## Sumber riset
 

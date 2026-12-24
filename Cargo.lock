@@ -6340,6 +6340,7 @@ dependencies = [
  "log",
  "serde_json",
  "tungstenite",
+ "windows 0.62.2",
 ]
 
 [[package]]

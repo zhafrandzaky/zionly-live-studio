@@ -53,6 +53,8 @@ pub struct App {
     /// Sambungkan chat begitu siaran benar-benar berjalan.
     pub chat_after_live: bool,
     pub filter: live_panel::Filter,
+    /// Nama gift yang diketik di menu kejadian uji.
+    pub test_gift: String,
     pub toasts: Vec<(String, Color32, Instant)>,
     pub hotkeys: Option<Hotkeys>,
     history: History,
@@ -149,6 +151,7 @@ impl App {
             usage: Usage::default(),
             chat_after_live: false,
             filter: Default::default(),
+            test_gift: "Rose".into(),
             toasts: vec![],
             hotkeys,
             history: History::default(),

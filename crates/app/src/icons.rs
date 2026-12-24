@@ -68,8 +68,8 @@ pub fn label(ui: &mut Ui, icon: Icon, size: f32, color: Color32) -> Response {
 pub fn gift(ui: &mut Ui, name: &str, size: f32) {
     let (r, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
     let px = pixels(ui, size);
-    let key = if gifts::has_icon(name) { name } else { "" };
-    if let Some(t) = texture(ui.ctx(), format!("gift {key} {px}"), || gifts::icon(name, px)) {
+    let art = gifts::art(name);
+    if let Some(t) = texture(ui.ctx(), format!("gift {art:?} {px}"), || art.draw(px)) {
         ui.painter().image(t.id(), r, UV, Color32::WHITE);
     }
 }

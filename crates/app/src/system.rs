@@ -1,6 +1,9 @@
 //! Pemakaian prosesor dan memori, serta laporan `--periksa`.
 use std::time::{Duration, Instant};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+use zionly_domain::model::{Orientation, Project};
+use zionly_media::engine::Engine;
+use zionly_media::output::{Config, Output, State, Target};
 use zionly_media::{ffmpeg, platform};
 
 pub struct Usage {
@@ -52,6 +55,39 @@ fn shared_evenly(pid: Pid) -> Option<u64> {
 }
 
 /// Ringkasan perangkat dan komponen, untuk mencari sebab masalah. Tidak memuat akun atau kunci.
+/// Merekam dua detik gambar dan suara sungguhan ke berkas sementara, lewat jalur yang sama dengan tombol Rekam.
+fn record_check() -> anyhow::Result<()> {
+    let path = std::env::temp_dir().join(format!("zionly-uji-{}.mp4", std::process::id()));
+    let engine = Engine::start(Project::default());
+    let project = engine.project.lock().clone();
+    let (w, h) = project.canvas_px(Orientation::Portrait);
+    let cfg = Config { w, h, orientation: Orientation::Portrait, fps: 30, video_kbps: 2500, audio_kbps: 128, encoder: String::new() };
+    let out = Output::start(Target::File(path.clone()), cfg, engine.sinks.clone(), engine.mixer.clone());
+    let wait = |secs, done: fn(&State) -> bool| {
+        let end = Instant::now() + Duration::from_secs(secs);
+        loop {
+            let state = out.stats.lock().state.clone();
+            if done(&state) || Instant::now() > end {
+                return state;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    };
+    if wait(20, |s| matches!(s, State::Running | State::Failed(_))) == State::Running {
+        std::thread::sleep(Duration::from_secs(2));
+    }
+    out.stop();
+    let end = wait(20, |s| matches!(s, State::Ended | State::Failed(_)));
+    engine.shutdown();
+    let size = std::fs::metadata(&path).map_or(0, |m| m.len());
+    let _ = std::fs::remove_file(&path);
+    match end {
+        State::Ended if size > 0 => Ok(()),
+        State::Failed(e) => anyhow::bail!(e),
+        s => anyhow::bail!("berhenti pada {s:?}, ukuran berkas {size}"),
+    }
+}
+
 pub fn report(wayland: bool) -> String {
     let mut out = String::new();
     let mut line = |k: &str, v: String| out += &format!("{k:<18} {v}\n");
@@ -66,6 +102,7 @@ pub fn report(wayland: bool) -> String {
             ffmpeg::detect_encoders();
             let list: Vec<_> = ffmpeg::encoders().unwrap_or_default().iter().map(|e| e.name).collect();
             line("Encoder H.264", if list.is_empty() { "tidak ada yang berfungsi".into() } else { list.join(", ") });
+            line("Uji rekam", record_check().map_or_else(|e| format!("GAGAL: {e:#}"), |()| "berhasil".into()));
         }
         None => line("FFmpeg", format!("tidak ditemukan. {}", platform::FFMPEG_HELP)),
     }
