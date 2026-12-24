@@ -54,7 +54,7 @@ jobs:
         with:
           cache-on-failure: true
       - run: cargo build --release --locked
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: zionly-live-studio-windows-x86_64
           path: target/release/zionly-live-studio.exe
@@ -77,7 +77,7 @@ jobs:
           Get-ChildItem -Recurse -Filter aplikasi.log $env:APPDATA, $env:LOCALAPPDATA -ErrorAction SilentlyContinue | Get-Content
           if ($app.HasExited) { throw "Aplikasi berhenti sendiri dengan kode $($app.ExitCode)" }
           Stop-Process $app
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: layar-windows

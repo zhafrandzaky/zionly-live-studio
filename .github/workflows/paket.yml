@@ -16,13 +16,14 @@ jobs:
         with:
           key: portabel
       - run: packaging/linux/bangun.sh
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: zionly-live-studio-linux-x86_64
           path: dist/*
 
   # Membuka aplikasi di layar virtual pada tiap distro, memakai arsip yang sama.
   distro:
+    name: ${{ matrix.image }}
     needs: linux-portabel
     runs-on: ubuntu-24.04
     strategy:
@@ -50,7 +51,7 @@ jobs:
             setup: zypper -n install ffmpeg xorg-x11-server-Xvfb Mesa-dri Mesa-libGL1 Mesa-libEGL1 libxkbcommon-x11-0 libXcursor1 libXi6 libXrandr2 procps tar gzip
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           name: zionly-live-studio-linux-x86_64
           path: dist
