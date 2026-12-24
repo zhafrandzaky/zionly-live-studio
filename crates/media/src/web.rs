@@ -67,6 +67,7 @@ mod tests {
     #[test]
     fn transparent_page_renders() {
         if zionly_browser::find().is_none() {
+            assert!(std::env::var_os("CI").is_none(), "uji otomatis wajib punya peramban");
             eprintln!("dilewati: tidak ada peramban");
             return;
         }

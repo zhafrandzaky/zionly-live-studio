@@ -250,6 +250,7 @@ mod tests {
     #[test]
     fn captures_reply_in_a_new_tab() {
         if zionly_browser::find().is_none() {
+            assert!(std::env::var_os("CI").is_none(), "uji otomatis wajib punya peramban");
             eprintln!("dilewati: tidak ada peramban");
             return;
         }

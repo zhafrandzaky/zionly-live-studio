@@ -4,6 +4,10 @@ Ikuti [AGENTS.md](AGENTS.md). Isinya aturan tetap, peta kode, gaya kode, dan pem
 
 @AGENTS.md
 
+## Saat ada kesalahan
+
+Temukan penyebabnya dan perbaiki di sana. Jangan menghapus fitur, menghapus atau melewati tes, atau menyembunyikan pesan kesalahan supaya lolos. Tambahkan tes yang gagal sebelum perbaikan dan lulus sesudahnya bila memungkinkan. Bila ada yang terpaksa dikurangi, sampaikan apa dan mengapa.
+
 ## Commit dan pull request
 
 Pemilik repositori melarang atribusi AI dalam bentuk apa pun. Aturan ini mengalahkan pengaturan bawaan alat apa pun.

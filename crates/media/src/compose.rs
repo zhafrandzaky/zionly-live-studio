@@ -1,5 +1,5 @@
 //! Penggabung gambar di CPU: filter per sumber, transformasi, dan alpha blending.
-use crate::frame::{Frame, pixel, pixel_mut};
+use crate::frame::{Frame, pixel};
 use rayon::prelude::*;
 use zionly_domain::model::{Look, Pose};
 
@@ -126,95 +126,190 @@ fn chroma_of(r: f32, g: f32, b: f32) -> (f32, f32) {
 
 /// Menggambar layer berurutan ke kanvas RGBA opaque. `scale` = piksel kanvas per satuan acuan.
 pub fn compose(canvas: &mut [u8], w: usize, scale: f32, layers: &[Layer]) {
-    canvas.par_chunks_mut(w * 4).enumerate().for_each(|(y, row)| {
+    let layers: Vec<Placed> = layers.iter().filter_map(|l| Placed::new(l, scale)).collect();
+    canvas.par_chunks_mut(w * 4).enumerate().for_each_init(Scratch::default, |scratch, (y, row)| {
+        let Scratch { spans, line } = scratch;
+        // Dari atas ke bawah: bagian yang tertutup layer pekat di atasnya tidak perlu digambar.
+        spans.clear();
+        for (n, l) in layers.iter().enumerate().rev() {
+            let Some((mut from, mut to)) = l.span(y, w) else { continue };
+            for (_, a, b) in spans.iter().filter(|(over, ..)| layers[*over].hides(y)) {
+                if *a <= from {
+                    from = from.max(*b);
+                }
+                if *b >= to {
+                    to = to.min(*a);
+                }
+            }
+            if from < to {
+                spans.push((n, from, to));
+            }
+        }
         row.as_chunks_mut::<4>().0.fill([0, 0, 0, 255]);
-        for l in layers {
-            draw_row(row, w, y, scale, l);
+        for (n, from, to) in spans.iter().rev() {
+            layers[*n].draw(row, y, *from, *to, line);
         }
     });
 }
 
-fn draw_row(row: &mut [u8], w: usize, y: usize, scale: f32, l: &Layer) {
-    let p = Pose { cx: l.pose.cx * scale, cy: l.pose.cy * scale, w: l.pose.w * scale, h: l.pose.h * scale, rot: l.pose.rot };
-    let (hw, hh) = (p.w / 2.0, p.h / 2.0);
-    if hw < 0.5 || hh < 0.5 || l.look.opacity <= 0.0 {
-        return;
-    }
-    let (sin, cos) = p.rot.to_radians().sin_cos();
-    // Koordinat lokal di x=0, lalu bertambah (cos, -sin) per piksel.
-    let py = y as f32 + 0.5;
-    let (lx0, ly0) = p.to_local(0.5, py);
-    let (mut from, mut to) = (0.0f32, w as f32);
-    for (start, step, half) in [(lx0, cos, hw), (ly0, -sin, hh)] {
-        if step.abs() < 1e-6 {
-            if start < -half || start >= half {
-                return;
-            }
-        } else {
-            let (a, b) = ((-half - start) / step, (half - start) / step);
-            from = from.max(a.min(b));
-            to = to.min(a.max(b));
+/// Ruang kerja per thread, supaya tidak ada alokasi per baris.
+#[derive(Default)]
+struct Scratch {
+    /// Nomor layer dengan awal dan akhir bagian yang terlihat pada baris ini.
+    spans: Vec<(usize, usize, usize)>,
+    line: Vec<u8>,
+}
+
+/// Layer yang ukurannya sudah dihitung dalam piksel kanvas.
+struct Placed<'a> {
+    f: &'a Frame,
+    p: Pose,
+    sin: f32,
+    cos: f32,
+    half: (f32, f32),
+    /// Titik tengah bagian yang dipakai dari gambar asal, dan langkahnya per piksel kanvas.
+    center: (f32, f32),
+    step: (f32, f32),
+    opacity: u32,
+    radius: f32,
+}
+
+impl<'a> Placed<'a> {
+    fn new(l: &Layer<'a>, scale: f32) -> Option<Self> {
+        let p = Pose { cx: l.pose.cx * scale, cy: l.pose.cy * scale, w: l.pose.w * scale, h: l.pose.h * scale, rot: l.pose.rot };
+        let half = (p.w / 2.0, p.h / 2.0);
+        let opacity = (l.look.opacity.clamp(0.0, 1.0) * 256.0) as u32;
+        if half.0 < 0.5 || half.1 < 0.5 || opacity == 0 {
+            return None;
         }
+        let (f, c) = (l.frame, l.look.crop);
+        let (sin, cos) = if p.rot == 0.0 { (0.0, 1.0) } else { p.rot.to_radians().sin_cos() };
+        let (sw, sh) = (f.w as f32 * (1.0 - c[0] - c[2]), f.h as f32 * (1.0 - c[1] - c[3]));
+        let flip = |on: bool, v: f32| if on { -v } else { v };
+        Some(Self {
+            f,
+            sin,
+            cos,
+            half,
+            center: (f.w as f32 * c[0] + sw / 2.0, f.h as f32 * c[1] + sh / 2.0),
+            step: (flip(l.look.flip_h, sw / p.w), flip(l.look.flip_v, sh / p.h)),
+            opacity,
+            radius: l.look.radius.clamp(0.0, 1.0) * half.0.min(half.1),
+            p,
+        })
     }
-    if to <= from {
-        return;
-    }
-    let (x0, x1) = (from.ceil() as usize, (to.ceil() as usize).min(w));
 
-    let f = l.frame;
-    let c = l.look.crop;
-    let (sw, sh) = (f.w as f32 * (1.0 - c[0] - c[2]), f.h as f32 * (1.0 - c[1] - c[3]));
-    let (ox, oy) = (f.w as f32 * c[0], f.h as f32 * c[1]);
-    let (mut kx, mut ky) = (sw / p.w, sh / p.h);
-    if l.look.flip_h {
-        kx = -kx;
+    /// Koordinat lokal piksel pertama pada baris `y`. Per piksel bertambah (cos, -sin).
+    fn origin(&self, y: usize) -> (f32, f32) {
+        self.p.to_local(0.5, y as f32 + 0.5)
     }
-    if l.look.flip_v {
-        ky = -ky;
-    }
-    let opacity = (l.look.opacity.clamp(0.0, 1.0) * 256.0) as u32;
-    let radius = l.look.radius.clamp(0.0, 1.0) * hw.min(hh);
 
-    // Jalur cepat: ukuran sama persis, tanpa efek.
-    if f.opaque && opacity == 256 && radius == 0.0 && p.rot == 0.0 && c == [0.0; 4] && kx == 1.0 && ky == 1.0 {
-        let left = p.cx - hw;
-        let top = p.cy - hh;
-        if left.fract() == 0.0 && top.fract() == 0.0 {
-            let sy = (y as f32 - top) as usize;
-            let sx = (x0 as f32 - left) as usize;
-            let n = x1.saturating_sub(x0).min(f.w - sx.min(f.w));
-            if sy < f.h {
-                let i = (sy * f.w + sx) * 4;
-                row[x0 * 4..(x0 + n) * 4].copy_from_slice(&f.data[i..i + n * 4]);
+    /// Baris ini lurus: tanpa putaran dan tidak kena sudut bulat.
+    fn straight(&self, y: usize) -> bool {
+        self.sin == 0.0 && self.cos == 1.0 && (self.radius == 0.0 || self.origin(y).1.abs() <= self.half.1 - self.radius)
+    }
+
+    /// Menutup penuh apa pun yang ada di bawahnya pada baris ini.
+    fn hides(&self, y: usize) -> bool {
+        self.f.opaque && self.opacity == 256 && self.straight(y)
+    }
+
+    fn span(&self, y: usize, w: usize) -> Option<(usize, usize)> {
+        let (lx, ly) = self.origin(y);
+        let (mut from, mut to) = (0.0f32, w as f32);
+        for (start, step, half) in [(lx, self.cos, self.half.0), (ly, -self.sin, self.half.1)] {
+            if step.abs() < 1e-6 {
+                if start < -half || start >= half {
+                    return None;
+                }
+            } else {
+                let (a, b) = ((-half - start) / step, (half - start) / step);
+                from = from.max(a.min(b));
+                to = to.min(a.max(b));
             }
+        }
+        let (x0, x1) = (from.ceil() as usize, (to.max(0.0).ceil() as usize).min(w));
+        (x0 < x1).then_some((x0, x1))
+    }
+
+    fn draw(&self, row: &mut [u8], y: usize, x0: usize, x1: usize, line: &mut Vec<u8>) {
+        if self.straight(y) { self.draw_straight(row, y, x0, x1, line) } else { self.draw_any(row, y, x0, x1) }
+    }
+
+    /// Dua baris asal dicampur sekaligus, lalu tiap piksel tinggal satu campuran mendatar.
+    fn draw_straight(&self, row: &mut [u8], y: usize, x0: usize, x1: usize, line: &mut Vec<u8>) {
+        const ONE: f64 = (1u64 << 32) as f64;
+        let f = self.f;
+        let (lx, ly) = self.origin(y);
+        let sy = (self.center.1 + ly * self.step.1 - 0.5).clamp(0.0, (f.h - 1) as f32);
+        let sx = self.center.0 as f64 + (lx as f64 + x0 as f64) * self.step.0 as f64 - 0.5;
+        let (mut u, du, last) = ((sx * ONE) as i64, (self.step.0 as f64 * ONE) as i64, ((f.w - 1) as i64) << 32);
+        let end = u + du * (x1 - x0 - 1) as i64;
+        let lo = (u.min(end).clamp(0, last) >> 32) as usize;
+        let hi = ((u.max(end).clamp(0, last) >> 32) as usize + 1).min(f.w - 1);
+
+        let (yi, t) = (sy as usize, (sy.fract() * 256.0) as u16);
+        let src = |y: usize| &f.data[(y * f.w + lo) * 4..(y * f.w + hi + 1) * 4];
+        let top = src(yi);
+        let dst = &mut row[x0 * 4..x1 * 4];
+        let plain = f.opaque && self.opacity == 256;
+        if plain && t == 0 && du == 1 << 32 && u & 0xFFFF_FFFF == 0 && u >= 0 && end <= last {
+            dst.copy_from_slice(&top[..dst.len()]);
             return;
         }
+        line.clear();
+        if t == 0 {
+            line.extend_from_slice(top);
+        } else {
+            let mix = |(a, b): (&u8, &u8)| ((*a as u16 * (256 - t) + *b as u16 * t + 128) >> 8) as u8;
+            line.extend(top.iter().zip(src((yi + 1).min(f.h - 1))).map(mix));
+        }
+        // Di tepi gambar tidak ada tetangga kanan, jadi piksel terakhir digandakan.
+        line.extend_from_within(line.len() - 4..);
+        let line = line.as_chunks::<4>().0;
+        for d in dst.as_chunks_mut::<4>().0 {
+            let at = u.clamp(0, last);
+            let i = (at >> 32) as usize - lo;
+            let s = lerp(u32::from_le_bytes(line[i]), u32::from_le_bytes(line[i + 1]), (at >> 24) as u32 & 255).to_le_bytes();
+            if plain {
+                *d = s;
+            } else {
+                blend(d, s, self.opacity);
+            }
+            u += du;
+        }
     }
 
-    for x in x0..x1 {
-        let (lx, ly) = (lx0 + cos * x as f32, ly0 - sin * x as f32);
-        let mut cover = opacity;
-        if radius > 0.0 {
-            let (qx, qy) = (lx.abs() - (hw - radius), ly.abs() - (hh - radius));
-            if qx > 0.0 && qy > 0.0 {
-                let d = radius - (qx * qx + qy * qy).sqrt() + 0.5;
-                if d <= 0.0 {
-                    continue;
+    fn draw_any(&self, row: &mut [u8], y: usize, x0: usize, x1: usize) {
+        let ((lx0, ly0), radius) = (self.origin(y), self.radius);
+        for (x, d) in row.as_chunks_mut::<4>().0.iter_mut().enumerate().take(x1).skip(x0) {
+            let (lx, ly) = (lx0 + self.cos * x as f32, ly0 - self.sin * x as f32);
+            let mut cover = self.opacity;
+            if radius > 0.0 {
+                let (qx, qy) = (lx.abs() - (self.half.0 - radius), ly.abs() - (self.half.1 - radius));
+                if qx > 0.0 && qy > 0.0 {
+                    let edge = radius - (qx * qx + qy * qy).sqrt() + 0.5;
+                    if edge <= 0.0 {
+                        continue;
+                    }
+                    cover = (cover as f32 * edge.min(1.0)) as u32;
                 }
-                cover = (cover as f32 * d.min(1.0)) as u32;
             }
+            let (sx, sy) = (self.center.0 + lx * self.step.0 - 0.5, self.center.1 + ly * self.step.1 - 0.5);
+            blend(d, sample(self.f, sx, sy), cover);
         }
-        let sx = ox + sw / 2.0 + lx * kx - 0.5;
-        let sy = oy + sh / 2.0 + ly * ky - 0.5;
-        let s = sample(f, sx, sy);
-        let d = pixel_mut(row, x * 4);
-        if s[3] == 255 && cover == 256 {
-            d[..3].copy_from_slice(&s[..3]);
-        } else if s[3] > 0 {
-            let inv = 65280 - s[3] as u32 * cover;
-            for i in 0..3 {
-                d[i] = ((s[i] as u32 * cover * 255 + d[i] as u32 * inv + 32640) / 65280).min(255) as u8;
-            }
+    }
+}
+
+/// Menimpa piksel dengan warna premultiplied. `cover` 256 berarti penuh.
+#[inline]
+fn blend(d: &mut [u8; 4], s: [u8; 4], cover: u32) {
+    if s[3] == 255 && cover == 256 {
+        *d = s;
+    } else if s[3] > 0 {
+        let inv = 65280 - s[3] as u32 * cover;
+        for i in 0..3 {
+            d[i] = ((s[i] as u32 * cover * 255 + d[i] as u32 * inv + 32640) / 65280).min(255) as u8;
         }
     }
 }
@@ -375,5 +470,43 @@ mod tests {
         assert_eq!(o, new);
         slide(&mut o, &old, 10, 0.0);
         assert_eq!(o, old);
+    }
+
+    /// Jalur cepat dan pelewatan bagian tertutup harus menghasilkan gambar yang sama dengan jalur umum.
+    #[test]
+    fn fast_path_matches_general_path() {
+        let noise = |w: usize, h: usize, a: u8| {
+            let px = |i: usize| if i % 4 == 3 { a } else { ((i * 7919) % 251) as u8 % a.max(1) };
+            Frame::new(w, h, (0..w * h * 4).map(px).collect())
+        };
+        let (big, small, glass) = (noise(90, 70, 255), noise(13, 9, 255), noise(20, 20, 128));
+        let looks = [
+            Look::default(),
+            Look { flip_h: true, crop: [0.1, 0.2, 0.3, 0.0], ..Look::default() },
+            Look { flip_v: true, opacity: 0.6, ..Look::default() },
+            Look { radius: 0.7, ..Look::default() },
+        ];
+        for (n, look) in looks.into_iter().enumerate() {
+            let shift = n as f32 * 3.3;
+            let layers = [
+                Layer { frame: &big, pose: pose(50.0, 40.0, 90.0, 70.0, 0.0), look: Look::default() },
+                Layer { frame: &small, pose: pose(40.5 + shift, 33.0, 70.3, 41.7, 0.0), look },
+                Layer { frame: &glass, pose: pose(70.0, 50.0, 33.0, 60.0, 0.0), look },
+                Layer { frame: &small, pose: pose(12.0 + shift, 20.0, 30.0, 30.0, 0.0), look },
+            ];
+            let mut fast = vec![0; 100 * 80 * 4];
+            compose(&mut fast, 100, 1.0, &layers);
+            let mut general = [0, 0, 0, 255].repeat(100 * 80);
+            for l in &layers {
+                let l = Placed::new(l, 1.0).unwrap();
+                for (y, row) in general.chunks_mut(400).enumerate() {
+                    if let Some((a, b)) = l.span(y, 100) {
+                        l.draw_any(row, y, a, b);
+                    }
+                }
+            }
+            let worst = fast.iter().zip(&general).map(|(a, b)| a.abs_diff(*b)).max();
+            assert!(worst <= Some(3), "tampilan {n}: selisih {worst:?}");
+        }
     }
 }

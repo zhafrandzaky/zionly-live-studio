@@ -11,6 +11,7 @@ Zionly Live Studio adalah studio siaran langsung native untuk Linux dan Windows.
 5. **Jujur soal status.** Fitur yang belum diuji ditulis belum diuji di `docs/fitur.md`. Data uji selalu ditandai "uji" dan tidak masuk hitungan.
 6. **Rahasia tetap rahasia.** Stream key hanya ada di memori. API key disimpan di brankas sistem. Keduanya tidak boleh masuk log, berkas proyek, atau laporan.
 7. **Jangan mengakali TikTok.** Tidak ada pemalsuan aplikasi resmi, penyamaran otomasi, atau jalan memutar untuk captcha dan syarat akses LIVE.
+8. **Perbaiki penyebabnya.** Cari sumber kesalahan lalu perbaiki di sana. Jangan menghapus fitur, menghapus atau melewati tes, membungkam peringatan, atau menelan pesan kesalahan supaya terlihat beres. Bila penyebabnya di luar kendali proyek, tulis apa adanya di `docs/fitur.md` dan beri tahu pemilik repositori.
 
 ## Peta kode
 

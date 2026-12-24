@@ -48,6 +48,16 @@ pub fn halve(src: &[u8], sw: usize, sh: usize) -> (usize, usize, Vec<u8>) {
     let mut out = vec![0u8; w * h * 4];
     let (x2, y2) = ((sw > 1) as usize * 4, (sh > 1) as usize * sw * 4);
     out.par_chunks_mut(w * 4).enumerate().for_each(|(y, row)| {
+        if x2 > 0 && y2 > 0 {
+            // Jalur umum: dua baris asal, dua piksel sekali jalan.
+            let line = |y: usize| src[y * sw * 4..(y + 1) * sw * 4].as_chunks::<8>().0;
+            for (d, (a, b)) in row.as_chunks_mut::<4>().0.iter_mut().zip(line(y * 2).iter().zip(line(y * 2 + 1))) {
+                for c in 0..4 {
+                    d[c] = ((a[c] as u16 + a[c + 4] as u16 + b[c] as u16 + b[c + 4] as u16 + 2) / 4) as u8;
+                }
+            }
+            return;
+        }
         for x in 0..w {
             let i = (y * 2 * sw + x * 2) * 4;
             for c in 0..4 {

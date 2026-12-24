@@ -118,6 +118,7 @@ mod tests {
     #[test]
     fn reads_frames_from_a_page() {
         if zionly_browser::find().is_none() {
+            assert!(std::env::var_os("CI").is_none(), "uji otomatis wajib punya peramban");
             eprintln!("dilewati: tidak ada peramban");
             return;
         }
