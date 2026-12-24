@@ -1,0 +1,18 @@
+//! Mesin gambar dan suara: tangkapan, penggabung, mixer, rekaman, dan siaran.
+pub mod audio;
+pub mod compose;
+pub mod engine;
+pub mod ffmpeg;
+pub mod frame;
+pub mod gifts;
+pub mod output;
+pub mod platform;
+pub mod sources;
+pub mod text;
+mod web;
+pub mod widgets;
+
+/// Waktu setempat untuk nama berkas, tanpa karakter yang dilarang Windows.
+pub fn file_stamp() -> String {
+    jiff::Zoned::now().strftime("%Y-%m-%d %H.%M.%S").to_string()
+}

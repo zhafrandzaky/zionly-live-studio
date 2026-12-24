@@ -1,0 +1,79 @@
+//! Warna, huruf, dan ukuran. Nilainya dijelaskan di DESIGN.md.
+use eframe::egui::{self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Margin, Stroke, TextStyle, Vec2};
+use std::sync::Arc;
+
+pub const BASE: Color32 = Color32::from_rgb(18, 23, 27);
+pub const PANEL: Color32 = Color32::from_rgb(25, 32, 38);
+pub const RAISED: Color32 = Color32::from_rgb(35, 44, 51);
+pub const HOVER: Color32 = Color32::from_rgb(46, 57, 65);
+pub const LINE: Color32 = Color32::from_rgb(45, 56, 64);
+pub const TEXT: Color32 = Color32::from_rgb(233, 238, 240);
+pub const MUTED: Color32 = Color32::from_rgb(154, 170, 179);
+pub const ACCENT: Color32 = Color32::from_rgb(242, 177, 56);
+pub const LIVE: Color32 = Color32::from_rgb(255, 91, 69);
+pub const OK: Color32 = Color32::from_rgb(79, 195, 138);
+pub const INFO: Color32 = Color32::from_rgb(93, 177, 224);
+
+pub fn bold(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name("tebal".into()))
+}
+
+pub fn apply(ctx: &egui::Context) {
+    let mut fonts = FontDefinitions::default();
+    for (name, weight) in [("jakarta", 500.0), ("jakarta-tebal", 700.0)] {
+        let mut data = FontData::from_static(zionly_media::text::UI_FONT);
+        data.tweak.coords.push(b"wght", weight);
+        fonts.font_data.insert(name.into(), Arc::new(data));
+    }
+    let fallback = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
+    for (family, first) in [(FontFamily::Proportional, "jakarta"), (FontFamily::Name("tebal".into()), "jakarta-tebal")] {
+        let list = std::iter::once(first.to_owned()).chain(fallback.iter().cloned()).collect();
+        fonts.families.insert(family, list);
+    }
+    ctx.set_fonts(fonts);
+    ctx.set_theme(egui::Theme::Dark);
+    ctx.global_style_mut(style);
+}
+
+fn style(s: &mut egui::Style) {
+    s.text_styles = [
+        (TextStyle::Small, FontId::proportional(12.0)),
+        (TextStyle::Body, FontId::proportional(14.0)),
+        (TextStyle::Button, FontId::proportional(14.0)),
+        (TextStyle::Heading, bold(18.0)),
+        (TextStyle::Monospace, FontId::monospace(13.0)),
+    ]
+    .into();
+    s.spacing.item_spacing = Vec2::new(8.0, 8.0);
+    s.spacing.button_padding = Vec2::new(10.0, 6.0);
+    s.spacing.interact_size.y = 28.0;
+    s.spacing.window_margin = Margin::same(18);
+    s.spacing.slider_width = 130.0;
+    let v = &mut s.visuals;
+    v.panel_fill = PANEL;
+    v.window_fill = PANEL;
+    v.window_stroke = Stroke::new(1.0, LINE);
+    v.window_corner_radius = CornerRadius::same(12);
+    v.menu_corner_radius = CornerRadius::same(8);
+    v.extreme_bg_color = BASE;
+    v.faint_bg_color = RAISED;
+    v.selection.bg_fill = ACCENT.gamma_multiply(0.35);
+    v.selection.stroke = Stroke::new(1.0, ACCENT);
+    v.hyperlink_color = INFO;
+    v.warn_fg_color = ACCENT;
+    v.error_fg_color = LIVE;
+    v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, TEXT);
+    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, LINE);
+    let w = &mut v.widgets;
+    for (w, fill) in [(&mut w.inactive, RAISED), (&mut w.hovered, HOVER), (&mut w.active, HOVER), (&mut w.open, HOVER)] {
+        w.bg_fill = fill;
+        w.weak_bg_fill = fill;
+        w.bg_stroke = Stroke::NONE;
+        w.fg_stroke = Stroke::new(1.2, TEXT);
+        w.corner_radius = CornerRadius::same(7);
+        w.expansion = 0.0;
+    }
+    // Fokus papan ketik harus terlihat.
+    v.widgets.hovered.bg_stroke = Stroke::new(1.0, MUTED);
+    v.widgets.active.bg_stroke = Stroke::new(1.0, ACCENT);
+}

@@ -1,0 +1,468 @@
+//! Mixer audio 48 kHz stereo. Setiap 10 ms satu blok dicampur dan dikirim ke semua keluaran.
+use crate::platform;
+use crossbeam_channel::{Sender, TrySendError};
+use nnnoiseless::DenoiseState;
+use parking_lot::Mutex;
+use std::collections::{HashMap, VecDeque};
+use std::io::Read;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+use zionly_domain::model::{AudioDevice, AudioInput, Id};
+
+pub const BLOCK: usize = 480;
+type Stereo = [f32; 2];
+/// Cadangan sebelum mulai dimainkan, untuk meredam pengiriman yang tidak rata.
+const PREBUFFER: usize = BLOCK * 4;
+const MAX_BACKLOG: usize = BLOCK * 20;
+
+/// Antrean sampel dari satu perangkat ke mixer.
+#[derive(Default)]
+pub struct ChanBuf {
+    ring: Mutex<(VecDeque<Stereo>, bool)>,
+    ended: AtomicBool,
+}
+
+impl ChanBuf {
+    pub fn push(&self, s: &[Stereo]) {
+        let mut r = self.ring.lock();
+        r.0.extend(s);
+        if r.0.len() > MAX_BACKLOG {
+            let cut = r.0.len() - PREBUFFER;
+            r.0.drain(..cut);
+        }
+    }
+    fn pop(&self, out: &mut [Stereo; BLOCK]) {
+        let mut r = self.ring.lock();
+        let (q, playing) = &mut *r;
+        if !*playing && q.len() >= PREBUFFER {
+            *playing = true;
+        }
+        if *playing {
+            for o in out.iter_mut() {
+                match q.pop_front() {
+                    Some(s) => *o = s,
+                    None => {
+                        *playing = false;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    pub fn set_ended(&self) {
+        self.ended.store(true, Ordering::Relaxed);
+    }
+    pub fn ended(&self) -> bool {
+        self.ended.load(Ordering::Relaxed)
+    }
+}
+
+pub fn read_f32(mut r: impl Read, buf: &ChanBuf) {
+    let mut raw = [0u8; 1920];
+    while r.read_exact(&mut raw).is_ok() {
+        let s: Vec<Stereo> = raw
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|b| [f32::from_le_bytes([b[0], b[1], b[2], b[3]]), f32::from_le_bytes([b[4], b[5], b[6], b[7]])])
+            .collect();
+        buf.push(&s);
+    }
+}
+
+/// Potongan audio untuk encoder. `silence` = sampel hening yang harus ditulis dulu.
+pub struct AudioMsg {
+    pub silence: usize,
+    pub pcm: Arc<Vec<u8>>,
+}
+
+struct Sink {
+    id: u64,
+    tx: Sender<AudioMsg>,
+    missed: usize,
+}
+
+pub struct Media {
+    pub id: Id,
+    pub buf: Arc<ChanBuf>,
+    pub volume: f32,
+    pub muted: bool,
+}
+
+#[derive(Default)]
+pub struct MixConfig {
+    pub inputs: Vec<AudioInput>,
+    pub media: Vec<Media>,
+    /// Efek suara juga diputar di headphone.
+    pub hear_effects: bool,
+}
+
+/// Kanal level untuk efek suara.
+pub const EFFECTS: Id = 0;
+
+struct Playing {
+    pcm: Arc<Vec<Stereo>>,
+    pos: usize,
+    volume: f32,
+}
+
+#[derive(Default)]
+pub struct Mixer {
+    pub config: Mutex<MixConfig>,
+    /// Puncak level per kanal (0..1+), menurun perlahan.
+    pub levels: Mutex<HashMap<Id, f32>>,
+    pub master: Mutex<f32>,
+    /// Perangkat yang gagal dibuka.
+    pub failed: Mutex<Vec<Id>>,
+    effects: Mutex<Vec<Playing>>,
+    sinks: Mutex<Vec<Sink>>,
+    stop: AtomicBool,
+}
+
+struct Channel {
+    device: AudioDevice,
+    buf: Arc<ChanBuf>,
+    #[allow(dead_code)]
+    handle: Box<dyn std::any::Any>,
+    opened: Instant,
+    denoise: Option<[Box<DenoiseState<'static>>; 2]>,
+    delay: VecDeque<Stereo>,
+}
+
+fn open(device: &AudioDevice) -> Channel {
+    let buf = Arc::new(ChanBuf::default());
+    let handle: Box<dyn std::any::Any> = match platform::audio_capture(device, buf.clone()) {
+        Ok(h) => Box::new(h),
+        Err(e) => {
+            log::warn!("audio {device:?}: {e:#}");
+            buf.set_ended();
+            Box::new(())
+        }
+    };
+    Channel { device: device.clone(), buf, handle, opened: Instant::now(), denoise: None, delay: VecDeque::new() }
+}
+
+/// Mono, peredam bising, dan penundaan untuk satu blok.
+fn process(ch: &mut Channel, cfg: &AudioInput, b: &mut [Stereo; BLOCK]) {
+    if cfg.mono {
+        for s in b.iter_mut() {
+            *s = [(s[0] + s[1]) * 0.5; 2];
+        }
+    }
+    if cfg.denoise {
+        let st = ch.denoise.get_or_insert_with(|| [DenoiseState::new(), DenoiseState::new()]);
+        for (c, st) in st.iter_mut().enumerate() {
+            let input: [f32; BLOCK] = std::array::from_fn(|i| b[i][c] * 32768.0);
+            let mut out = [0.0; BLOCK];
+            st.process_frame(&mut out, &input);
+            for (s, o) in b.iter_mut().zip(out) {
+                s[c] = o / 32768.0;
+            }
+        }
+    } else {
+        ch.denoise = None;
+    }
+    let want = cfg.delay_ms.min(5000) as usize * 48;
+    while ch.delay.len() < want {
+        ch.delay.push_front([0.0; 2]);
+    }
+    let extra = ch.delay.len() - want;
+    ch.delay.drain(..extra);
+    if want > 0 {
+        for s in b.iter_mut() {
+            ch.delay.push_back(*s);
+            *s = ch.delay.pop_front().unwrap_or_default();
+        }
+    }
+}
+
+/// Mencegah pecah saat beberapa sumber keras bersamaan.
+struct Limiter(f32);
+impl Limiter {
+    fn run(&mut self, b: &mut [Stereo]) {
+        const CEILING: f32 = 0.97;
+        for s in b {
+            let peak = s[0].abs().max(s[1].abs());
+            self.0 = (self.0 + 0.00002).min(1.0);
+            if peak * self.0 > CEILING {
+                self.0 = CEILING / peak;
+            }
+            s[0] *= self.0;
+            s[1] *= self.0;
+        }
+    }
+}
+
+fn peak(b: &[Stereo]) -> f32 {
+    b.iter().flatten().fold(0.0, |a, v| a.max(v.abs()))
+}
+
+impl Mixer {
+    pub fn start() -> Arc<Self> {
+        let m = Arc::new(Self::default());
+        let t = m.clone();
+        std::thread::Builder::new().name("mixer".into()).spawn(move || t.run()).expect("thread mixer");
+        m
+    }
+    pub fn play(&self, pcm: Arc<Vec<[f32; 2]>>, volume: f32) {
+        let mut e = self.effects.lock();
+        if e.len() < 16 {
+            e.push(Playing { pcm, pos: 0, volume });
+        }
+    }
+    pub fn stop_effects(&self) {
+        self.effects.lock().clear();
+    }
+    pub fn stop(&self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+    pub fn add_sink(&self, id: u64, tx: Sender<AudioMsg>) {
+        self.sinks.lock().push(Sink { id, tx, missed: 0 });
+    }
+    pub fn remove_sink(&self, id: u64) {
+        self.sinks.lock().retain(|s| s.id != id);
+    }
+
+    fn run(&self) {
+        let mut chans: HashMap<Id, Channel> = HashMap::new();
+        let mut limiter = Limiter(1.0);
+        let mut monitor: Option<platform::Headphones> = None;
+        let mut monitor_retry = Instant::now();
+        let mut start = Instant::now();
+        let mut n: u64 = 0;
+        while !self.stop.load(Ordering::Relaxed) {
+            let due = start + Duration::from_millis(n * 10);
+            let now = Instant::now();
+            if due > now {
+                std::thread::sleep(due - now);
+            } else if now - due > Duration::from_secs(5) {
+                // Komputer baru bangun dari tidur: jangan mengejar menit yang hilang.
+                start = now;
+                n = 0;
+            }
+            n += 1;
+
+            let mut mix = [[0.0f32; 2]; BLOCK];
+            let mut ears = [[0.0f32; 2]; BLOCK];
+            let mut levels = vec![];
+            let mut failed = vec![];
+            let mut monitoring = false;
+            {
+                let cfg = self.config.lock();
+                chans.retain(|id, c| cfg.inputs.iter().any(|i| i.id == *id && i.device == c.device));
+                for i in &cfg.inputs {
+                    let ch = chans.entry(i.id).or_insert_with(|| open(&i.device));
+                    if ch.buf.ended() {
+                        failed.push(i.id);
+                        if ch.opened.elapsed() > Duration::from_secs(3) {
+                            *ch = open(&i.device);
+                        }
+                    }
+                    let mut b = [[0.0; 2]; BLOCK];
+                    ch.buf.pop(&mut b);
+                    process(ch, i, &mut b);
+                    b.iter_mut().flatten().for_each(|s| *s *= i.volume);
+                    levels.push((i.id, if i.muted { 0.0 } else { peak(&b) }));
+                    if i.monitor {
+                        monitoring = true;
+                        add(&mut ears, &b);
+                    }
+                    if !i.muted {
+                        add(&mut mix, &b);
+                    }
+                }
+                for m in &cfg.media {
+                    let mut b = [[0.0; 2]; BLOCK];
+                    m.buf.pop(&mut b);
+                    b.iter_mut().flatten().for_each(|s| *s *= if m.muted { 0.0 } else { m.volume });
+                    levels.push((m.id, peak(&b)));
+                    add(&mut mix, &b);
+                }
+                let mut b = [[0.0; 2]; BLOCK];
+                self.effects.lock().retain_mut(|p| {
+                    for (o, s) in b.iter_mut().zip(&p.pcm[p.pos..]) {
+                        o[0] += s[0] * p.volume;
+                        o[1] += s[1] * p.volume;
+                    }
+                    p.pos = (p.pos + BLOCK).min(p.pcm.len());
+                    p.pos < p.pcm.len()
+                });
+                levels.push((EFFECTS, peak(&b)));
+                add(&mut mix, &b);
+                if cfg.hear_effects {
+                    monitoring = true;
+                    add(&mut ears, &b);
+                }
+            }
+            limiter.run(&mut mix);
+
+            if monitoring && monitor.is_none() && Instant::now() >= monitor_retry {
+                monitor = platform::Headphones::open().map_err(|e| log::warn!("pemantauan: {e:#}")).ok();
+                monitor_retry = Instant::now() + Duration::from_secs(3);
+            }
+            if !monitoring {
+                monitor = None;
+            } else if let Some(m) = &mut monitor {
+                m.play(&ears);
+                if n.is_multiple_of(100) && !m.alive() {
+                    monitor = None;
+                }
+            }
+
+            {
+                let mut l = self.levels.lock();
+                l.retain(|id, _| levels.iter().any(|x| x.0 == *id));
+                for (id, p) in levels {
+                    let e = l.entry(id).or_default();
+                    *e = p.max(*e * 0.94);
+                }
+                let mut m = self.master.lock();
+                *m = peak(&mix).max(*m * 0.94);
+                *self.failed.lock() = failed;
+            }
+
+            let mut sinks = self.sinks.lock();
+            if !sinks.is_empty() {
+                let pcm: Vec<u8> = mix.iter().flatten().flat_map(|v| ((v.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes()).collect();
+                let pcm = Arc::new(pcm);
+                sinks.retain_mut(|s| match s.tx.try_send(AudioMsg { silence: s.missed, pcm: pcm.clone() }) {
+                    Ok(()) => {
+                        s.missed = 0;
+                        true
+                    }
+                    Err(TrySendError::Full(_)) => {
+                        s.missed += BLOCK;
+                        true
+                    }
+                    Err(TrySendError::Disconnected(_)) => false,
+                });
+            }
+        }
+    }
+}
+
+fn add(a: &mut [Stereo], b: &[Stereo]) {
+    for (a, b) in a.iter_mut().zip(b) {
+        a[0] += b[0];
+        a[1] += b[1];
+    }
+}
+
+/// Memuat berkas suara ke memori. Dibatasi 60 detik supaya hemat memori.
+pub fn load_sound(path: &std::path::Path) -> anyhow::Result<Vec<Stereo>> {
+    let out = crate::ffmpeg::ffmpeg()
+        .arg("-i")
+        .arg(path)
+        .args(["-vn", "-t", "60", "-ac", "2", "-ar", "48000", "-f", "f32le", "pipe:1"])
+        .stdin(std::process::Stdio::null())
+        .output()?;
+    anyhow::ensure!(out.status.success() && !out.stdout.is_empty(), "berkas suara tidak bisa dibaca");
+    let f = |b: &[u8]| f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+    Ok(out.stdout.as_chunks::<8>().0.iter().map(|b| [f(&b[..4]), f(&b[4..])]).collect())
+}
+
+pub fn to_db(v: f32) -> f32 {
+    if v <= 0.001 { -60.0 } else { (20.0 * v.log10()).max(-60.0) }
+}
+pub fn from_db(db: f32) -> f32 {
+    if db <= -59.9 { 0.0 } else { 10f32.powf(db / 20.0) }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    fn chan() -> (Channel, AudioInput) {
+        let device = AudioDevice::Mic("uji".into());
+        let c = Channel {
+            device: device.clone(),
+            buf: Arc::default(),
+            handle: Box::new(()),
+            opened: Instant::now(),
+            denoise: None,
+            delay: VecDeque::new(),
+        };
+        let i = AudioInput {
+            id: 1,
+            name: "".into(),
+            device,
+            volume: 1.0,
+            muted: false,
+            mono: false,
+            denoise: false,
+            delay_ms: 0,
+            monitor: false,
+        };
+        (c, i)
+    }
+
+    #[test]
+    fn delay_shifts_by_exact_samples() {
+        let (mut c, mut i) = chan();
+        i.delay_ms = 5;
+        let mut b = [[0.0; 2]; BLOCK];
+        b[0] = [1.0; 2];
+        process(&mut c, &i, &mut b);
+        assert_eq!(b.iter().position(|s| s[0] == 1.0), Some(240));
+    }
+
+    #[test]
+    fn mono_averages() {
+        let (mut c, mut i) = chan();
+        i.mono = true;
+        let mut b = [[1.0, 0.0]; BLOCK];
+        process(&mut c, &i, &mut b);
+        assert_eq!(b[9], [0.5, 0.5]);
+    }
+
+    #[test]
+    fn denoise_reduces_steady_noise() {
+        let (mut c, mut i) = chan();
+        i.denoise = true;
+        let mut seed = 1u32;
+        let (mut before, mut after) = (0.0, 0.0);
+        for n in 0..200 {
+            let mut b = [[0.0f32; 2]; BLOCK];
+            for s in &mut b {
+                seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                *s = [((seed >> 16) as f32 / 65536.0 - 0.5) * 0.05; 2];
+            }
+            let e = |b: &[Stereo]| b.iter().map(|s| s[0] * s[0]).sum::<f32>();
+            let raw = e(&b);
+            process(&mut c, &i, &mut b);
+            if n > 100 {
+                before += raw;
+                after += e(&b);
+            }
+        }
+        assert!(after < before * 0.4, "{before} -> {after}");
+    }
+
+    #[test]
+    fn limiter_never_clips() {
+        let mut b = vec![[2.5, -0.5]; 1000];
+        Limiter(1.0).run(&mut b);
+        assert!(peak(&b) <= 0.971);
+    }
+
+    #[test]
+    fn backlog_is_bounded_and_prebuffered() {
+        let c = ChanBuf::default();
+        let mut out = [[0.0; 2]; BLOCK];
+        c.push(&[[1.0; 2]; BLOCK]);
+        c.pop(&mut out);
+        assert_eq!(out[0], [0.0; 2]);
+        c.push(&vec![[1.0; 2]; 100_000]);
+        assert!(c.ring.lock().0.len() <= MAX_BACKLOG);
+        c.pop(&mut out);
+        assert_eq!(out[0], [1.0; 2]);
+    }
+
+    #[test]
+    fn db_round_trip() {
+        assert!((to_db(from_db(-12.0)) + 12.0).abs() < 0.01);
+        assert_eq!(from_db(-60.0), 0.0);
+    }
+}

@@ -1,0 +1,607 @@
+//! Keadaan aplikasi dan susunan layar utama.
+use crate::broadcast::Broadcast;
+use crate::dialogs::Dialog;
+use crate::hotkeys::{Action, Hotkeys};
+use crate::icons::{self, Icon};
+use crate::system::Usage;
+use crate::{dialogs, live_panel, mixer, preview, props, sidebar, theme};
+use eframe::egui::{self, Align, Color32, Key, Layout, Modifiers, Panel, RichText, Ui};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use zionly_domain::live::FeedStatus;
+use zionly_domain::model::*;
+use zionly_media::engine::Engine;
+use zionly_media::output::State;
+use zionly_media::{ffmpeg, platform};
+use zionly_tiktok::credentials::Session;
+use zionly_tiktok::feed::Handle;
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Tab {
+    Live,
+    Props,
+}
+
+/// Daftar perangkat, dibaca di latar karena bisa makan waktu.
+#[derive(Default, Clone)]
+pub struct Devices {
+    pub cameras: Vec<platform::Choice>,
+    pub displays: Vec<platform::Choice>,
+    pub windows: Vec<platform::Choice>,
+    pub audio: Vec<(AudioDevice, String)>,
+}
+
+pub struct App {
+    pub engine: Arc<Engine>,
+    pub path: PathBuf,
+    pub selected: Option<Id>,
+    pub tab: Tab,
+    pub dialog: Option<Dialog>,
+    pub cast: Broadcast,
+    pub feed: Option<Handle>,
+    pub login: Option<Session>,
+    pub devices: Arc<parking_lot::Mutex<Devices>>,
+    pub clipboard: Option<Item>,
+    /// Stream key hanya ada di memori dan tidak pernah disimpan.
+    pub key: String,
+    pub second: (String, String),
+    pub api_key: String,
+    pub ffmpeg: Arc<parking_lot::Mutex<Option<Option<String>>>>,
+    pub preview: preview::View,
+    pub usage: Usage,
+    /// Sambungkan chat begitu siaran benar-benar berjalan.
+    pub chat_after_live: bool,
+    pub filter: live_panel::Filter,
+    pub toasts: Vec<(String, Color32, Instant)>,
+    pub hotkeys: Option<Hotkeys>,
+    history: History,
+    saved: Project,
+    dirty_since: Option<Instant>,
+    quitting: bool,
+}
+
+/// Riwayat untuk batalkan dan ulangi. Hanya isi adegan dan audio, bukan pengaturan.
+#[derive(Default)]
+struct History {
+    past: Vec<Snapshot>,
+    future: Vec<Snapshot>,
+    now: Option<Snapshot>,
+}
+
+#[derive(Clone, PartialEq)]
+struct Snapshot {
+    scenes: Vec<Scene>,
+    active: Id,
+    audio: Vec<AudioInput>,
+}
+
+impl Snapshot {
+    fn of(p: &Project) -> Self {
+        Self { scenes: p.scenes.clone(), active: p.active, audio: p.audio.clone() }
+    }
+    fn restore(self, p: &mut Project) {
+        (p.scenes, p.active, p.audio) = (self.scenes, self.active, self.audio);
+    }
+    /// Pindah adegan saja tidak dihitung sebagai suntingan.
+    fn same_content(&self, o: &Self) -> bool {
+        self.scenes == o.scenes && self.audio == o.audio
+    }
+}
+
+impl History {
+    fn record(&mut self, p: &Project) {
+        let s = Snapshot::of(p);
+        match &mut self.now {
+            Some(now) if now.same_content(&s) => now.active = s.active,
+            Some(now) => {
+                self.past.push(std::mem::replace(now, s));
+                self.future.clear();
+                if self.past.len() > 60 {
+                    self.past.remove(0);
+                }
+            }
+            None => self.now = Some(s),
+        }
+    }
+    fn step(&mut self, p: &mut Project, back: bool) -> bool {
+        let (from, to) = if back { (&mut self.past, &mut self.future) } else { (&mut self.future, &mut self.past) };
+        let Some(s) = from.pop() else { return false };
+        to.extend(self.now.replace(s.clone()));
+        s.restore(p);
+        true
+    }
+}
+
+impl App {
+    pub fn new(cc: &eframe::CreationContext, project: Project, path: PathBuf, first_run: bool, warning: Option<String>) -> Self {
+        theme::apply(&cc.egui_ctx);
+        let hotkeys = project.settings.hotkeys.then(Hotkeys::register).and_then(|r| r.map_err(|e| log::warn!("pintasan global: {e}")).ok());
+        let found = Arc::new(parking_lot::Mutex::new(None));
+        let (f, custom, ctx) = (found.clone(), project.settings.ffmpeg.clone(), cc.egui_ctx.clone());
+        std::thread::spawn(move || {
+            let v = ffmpeg::locate(&custom);
+            let ok = v.is_some();
+            *f.lock() = Some(v);
+            ctx.request_repaint();
+            if ok {
+                ffmpeg::detect_encoders();
+            }
+        });
+        let engine = Engine::start(project.clone());
+        engine.feed.lock().blocked.clone_from(&project.settings.chat.blocked);
+        let mut app = Self {
+            engine,
+            path,
+            selected: None,
+            tab: Tab::Live,
+            dialog: first_run.then(|| Dialog::Wizard(Default::default())),
+            cast: Broadcast::default(),
+            feed: None,
+            login: None,
+            devices: Arc::default(),
+            clipboard: None,
+            key: String::new(),
+            second: Default::default(),
+            api_key: dialogs::load_api_key(),
+            ffmpeg: found,
+            preview: Default::default(),
+            usage: Usage::default(),
+            chat_after_live: false,
+            filter: Default::default(),
+            toasts: vec![],
+            hotkeys,
+            history: History::default(),
+            saved: project,
+            dirty_since: None,
+            quitting: false,
+        };
+        if let Some(w) = warning {
+            app.toast(w, theme::LIVE);
+        }
+        app.refresh_devices();
+        app
+    }
+
+    pub fn toast(&mut self, text: impl Into<String>, color: Color32) {
+        self.toasts.push((text.into(), color, Instant::now()));
+        if self.toasts.len() > 4 {
+            self.toasts.remove(0);
+        }
+    }
+
+    pub fn refresh_devices(&self) {
+        let d = self.devices.clone();
+        std::thread::spawn(move || {
+            let new = Devices {
+                cameras: platform::cameras(),
+                displays: platform::displays(),
+                windows: platform::windows(),
+                audio: platform::audio_devices(),
+            };
+            *d.lock() = new;
+        });
+    }
+
+    pub fn select(&mut self, id: Option<Id>) {
+        self.selected = id;
+        if id.is_some() {
+            self.tab = Tab::Props;
+        }
+    }
+
+    pub fn add_item(&mut self, p: &mut Project, name: Option<String>, kind: Kind) {
+        let base = name.unwrap_or_else(|| kind.label().to_owned());
+        let taken = |n: &str| p.scene().items.iter().any(|i| i.name == n);
+        let mut name = base.clone();
+        let mut n = 2;
+        while taken(&name) {
+            name = format!("{base} {n}");
+            n += 1;
+        }
+        let id = p.new_id();
+        p.scene_mut().items.push(Item::new(id, name, kind));
+        self.select(Some(id));
+    }
+
+    pub fn paste(&mut self, p: &mut Project) {
+        let Some(mut i) = self.clipboard.clone() else { return };
+        i.id = p.new_id();
+        for pose in i.pose.iter_mut().flatten() {
+            pose.cx += 24.0;
+            pose.cy += 24.0;
+        }
+        let id = i.id;
+        p.scene_mut().items.push(i);
+        self.select(Some(id));
+    }
+
+    pub fn remove_selected(&mut self, p: &mut Project) {
+        if let Some(id) = self.selected.take() {
+            p.scene_mut().items.retain(|i| i.id != id || i.locked);
+        }
+    }
+
+    pub fn toggle_record(&mut self, p: &Project) {
+        if self.cast.recording() {
+            self.cast.stop_recording();
+        } else if ffmpeg::available() {
+            self.cast.record(&self.engine, p);
+        } else {
+            self.toast("Rekaman butuh FFmpeg", theme::LIVE);
+        }
+    }
+
+    fn act(&mut self, p: &mut Project, a: Action) {
+        match a {
+            Action::Scene(i) => {
+                if let Some(s) = p.scenes.get(i) {
+                    p.active = s.id;
+                }
+            }
+            Action::MuteMics => {
+                let mics = |a: &&mut AudioInput| matches!(a.device, AudioDevice::Mic(_));
+                let any_open = p.audio.iter().any(|a| matches!(a.device, AudioDevice::Mic(_)) && !a.muted);
+                p.audio.iter_mut().filter(mics).for_each(|a| a.muted = any_open);
+            }
+            Action::Record => self.toggle_record(p),
+        }
+    }
+
+    fn shortcuts(&mut self, ctx: &egui::Context, p: &mut Project) {
+        if let Some(h) = &self.hotkeys {
+            for a in h.poll() {
+                self.act(p, a);
+            }
+        }
+        if self.dialog.is_some() || ctx.egui_wants_keyboard_input() {
+            return;
+        }
+        let hit = |m, k| ctx.input_mut(|i| i.consume_key(m, k));
+        if hit(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) || hit(Modifiers::COMMAND, Key::Y) {
+            self.history.step(p, false);
+        } else if hit(Modifiers::COMMAND, Key::Z) {
+            self.history.step(p, true);
+        }
+        if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Copy))) {
+            self.clipboard = self.selected.and_then(|id| p.item_mut(id).cloned());
+        }
+        if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Paste(_)))) || hit(Modifiers::COMMAND, Key::D) {
+            if self.clipboard.is_none() {
+                self.clipboard = self.selected.and_then(|id| p.item_mut(id).cloned());
+            }
+            self.paste(p);
+        }
+        if hit(Modifiers::NONE, Key::Delete) {
+            self.remove_selected(p);
+        }
+        let step = if ctx.input(|i| i.modifiers.shift) { 20.0 } else { 2.0 };
+        let o = p.orientation.index();
+        for (k, dx, dy) in [(Key::ArrowLeft, -1.0, 0.0), (Key::ArrowRight, 1.0, 0.0), (Key::ArrowUp, 0.0, -1.0), (Key::ArrowDown, 0.0, 1.0)]
+        {
+            if ctx.input(|i| i.key_pressed(k))
+                && let Some(i) = self.selected.and_then(|id| p.item_mut(id)).filter(|i| !i.locked)
+                && let Some(pose) = &mut i.pose[o]
+            {
+                pose.cx += dx * step;
+                pose.cy += dy * step;
+            }
+        }
+    }
+
+    fn top_bar(&mut self, ui: &mut Ui, p: &mut Project) {
+        ui.horizontal_centered(|ui| {
+            icons::logo(ui, 24.0);
+            ui.label(RichText::new("Zionly").font(theme::bold(17.0)));
+            ui.add_space(14.0);
+            let busy = self.cast.busy();
+            ui.add_enabled_ui(!busy, |ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                let dual = p.settings.dual;
+                let why = if busy { " (tidak bisa diganti saat siaran atau rekaman)" } else { "" };
+                for (icon, name, o, d) in [
+                    (Icon::Portrait, "Potret", Orientation::Portrait, false),
+                    (Icon::Landscape, "Lanskap", Orientation::Landscape, false),
+                    (Icon::Dual, "Dual: potret dan lanskap bersamaan", p.orientation, true),
+                ] {
+                    let on = if d { dual } else { !dual && p.orientation == o };
+                    if icons::toggle(ui, icon, &format!("{name}{why}"), on).clicked() {
+                        p.settings.dual = d;
+                        p.orientation = o;
+                    }
+                }
+            });
+            ui.separator();
+            let (can_undo, can_redo) = (!self.history.past.is_empty(), !self.history.future.is_empty());
+            if ui.add_enabled_ui(can_undo, |ui| icons::button(ui, Icon::Undo, "Batalkan (Ctrl+Z)")).inner.clicked() {
+                self.history.step(p, true);
+            }
+            if ui.add_enabled_ui(can_redo, |ui| icons::button(ui, Icon::Redo, "Ulangi (Ctrl+Shift+Z)")).inner.clicked() {
+                self.history.step(p, false);
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if icons::button(ui, Icon::Sliders, "Pengaturan").clicked() {
+                    self.refresh_devices();
+                    self.dialog = Some(Dialog::Settings(Default::default()));
+                }
+                ui.separator();
+                self.status(ui, p);
+            });
+        });
+    }
+
+    fn status(&mut self, ui: &mut Ui, p: &Project) {
+        self.usage.update();
+        let render = *self.engine.render_ms.lock();
+        let budget = 1000.0 / p.settings.fps as f32;
+        let small = |s: String, c| RichText::new(s).size(12.5).color(c);
+        ui.label(small(format!("Memori {} MB", self.usage.memory_mb), theme::MUTED))
+            .on_hover_text("Aplikasi beserta FFmpeg dan peramban yang dijalankannya");
+        ui.label(small(format!("CPU {:.0}%", self.usage.cpu), if self.usage.cpu > 80.0 { theme::LIVE } else { theme::MUTED }));
+        if render > budget {
+            ui.label(small(format!("Gambar {render:.0} ms"), theme::LIVE))
+                .on_hover_text("Penggabungan gambar lebih lambat dari frame rate. Turunkan resolusi atau kurangi sumber.");
+        }
+        for s in self.cast.stats().iter().filter(|_| self.cast.on_air()) {
+            let (text, c) = match &s.state {
+                State::Connecting => ("Menyambung".into(), theme::ACCENT),
+                State::Running => (format!("{:.0} kbps · {} frame hilang", s.kbps, s.dropped), theme::OK),
+                State::Reconnecting { attempt, .. } => (format!("Menyambung ulang, percobaan {attempt}"), theme::ACCENT),
+                State::Finishing => ("Mengakhiri".into(), theme::MUTED),
+                State::Ended => ("Selesai".into(), theme::MUTED),
+                State::Failed(_) => ("Terputus".into(), theme::LIVE),
+            };
+            let r = ui.label(small(text, c));
+            if let State::Reconnecting { reason, .. } | State::Failed(reason) = &s.state {
+                r.on_hover_text(reason);
+            }
+        }
+        if let Some(t) = self.cast.stats().first().and_then(|s| s.since).filter(|_| self.cast.on_air()) {
+            ui.label(RichText::new(clock(t)).font(theme::bold(14.0)));
+            badge(ui, "LIVE", theme::LIVE);
+        }
+        if let Some(t) = self.cast.recording_since() {
+            ui.label(RichText::new(clock(t)).font(theme::bold(14.0)));
+            badge(ui, "REC", theme::ACCENT);
+        }
+    }
+
+    fn deck(&mut self, ui: &mut Ui, p: &mut Project) {
+        ui.with_layout(Layout::top_down(Align::Min), |ui| {
+            let w = ui.available_width();
+            ui.add_space(4.0);
+            if self.cast.on_air() {
+                let ending = self.cast.stats().iter().all(|s| s.state == State::Finishing);
+                let r =
+                    ui.add_enabled_ui(!ending, |ui| icons::wide(ui, Icon::Stop, "Akhiri LIVE", Some((theme::LIVE, theme::BASE)), w)).inner;
+                if r.clicked() {
+                    self.dialog = Some(Dialog::ConfirmEnd);
+                }
+            } else if icons::wide(ui, Icon::Live, "Mulai LIVE", Some((theme::LIVE, theme::BASE)), w).clicked() {
+                self.dialog = Some(Dialog::GoLive);
+            }
+            let rec = self.cast.recording();
+            let (icon, text) = if rec { (Icon::Stop, "Hentikan rekaman") } else { (Icon::Record, "Rekam") };
+            if icons::wide(ui, icon, text, None, w).clicked() {
+                self.toggle_record(p);
+            }
+            if icons::wide(ui, Icon::Wave, "Efek suara", None, w).clicked() {
+                self.dialog = Some(Dialog::Sounds);
+            }
+        });
+    }
+
+    fn banner(&mut self, ui: &mut Ui) {
+        if *self.ffmpeg.lock() == Some(None) {
+            egui::Frame::new().fill(theme::RAISED).corner_radius(8).inner_margin(10).show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    icons::label(ui, Icon::Warning, 18.0, theme::ACCENT);
+                    ui.label("FFmpeg belum ditemukan, jadi kamera, layar, rekaman, dan siaran belum bisa dipakai.");
+                    ui.label(RichText::new(platform::FFMPEG_HELP).color(theme::MUTED));
+                    if ui.button("Periksa lagi").clicked() {
+                        let (f, custom) = (self.ffmpeg.clone(), self.engine.project.lock().settings.ffmpeg.clone());
+                        *f.lock() = None;
+                        std::thread::spawn(move || {
+                            *f.lock() = Some(ffmpeg::locate(&custom));
+                            if ffmpeg::available() {
+                                ffmpeg::detect_encoders();
+                            }
+                        });
+                    }
+                });
+            });
+        }
+    }
+
+    fn show_toasts(&mut self, ctx: &egui::Context) {
+        self.toasts.retain(|t| t.2.elapsed() < Duration::from_secs(8));
+        if self.toasts.is_empty() {
+            return;
+        }
+        egui::Area::new(egui::Id::unique("pesan")).anchor(egui::Align2::CENTER_TOP, [0.0, 58.0]).order(egui::Order::Foreground).show(
+            ctx,
+            |ui| {
+                let mut close = None;
+                for (i, (t, c, _)) in self.toasts.iter().enumerate() {
+                    egui::Frame::new().fill(theme::RAISED).stroke((1.0, *c)).corner_radius(8).inner_margin(10).show(ui, |ui| {
+                        ui.set_max_width(560.0);
+                        ui.horizontal(|ui| {
+                            if icons::button(ui, Icon::Close, "Tutup pesan").clicked() {
+                                close = Some(i);
+                            }
+                            ui.add(egui::Label::new(t).wrap());
+                        });
+                    });
+                }
+                close.map(|i| self.toasts.remove(i));
+            },
+        );
+    }
+
+    fn after_frame(&mut self, ctx: &egui::Context, before: Project, p: Project) {
+        // Tulis hanya bila antarmuka mengubah sesuatu, supaya penyesuaian dari mesin tidak tertimpa.
+        if p != before {
+            let mut live = self.engine.project.lock();
+            let synced = std::mem::replace(&mut *live, p);
+            // Ukuran yang baru diketahui mesin selama frame ini dibawa ikut.
+            for old in synced.scenes.iter().flat_map(|s| &s.items) {
+                if let Some(i) = live.scenes.iter_mut().flat_map(|s| &mut s.items).find(|i| i.id == old.id && i.seen.is_none()) {
+                    i.seen = old.seen;
+                    for (a, b) in i.pose.iter_mut().zip(old.pose) {
+                        *a = a.or(b);
+                    }
+                }
+            }
+        }
+        let p = self.engine.project.lock().clone();
+        if !ctx.input(|i| i.pointer.any_down()) && !ctx.egui_wants_keyboard_input() {
+            self.history.record(&p);
+        }
+        if p != self.saved {
+            let since = *self.dirty_since.get_or_insert_with(Instant::now);
+            if since.elapsed() > Duration::from_secs(2) {
+                self.save(p);
+            }
+        }
+    }
+
+    fn save(&mut self, p: Project) {
+        if let Err(e) = p.save(&self.path) {
+            self.toast(format!("Proyek gagal disimpan: {e:#}"), theme::LIVE);
+        }
+        self.saved = p;
+        self.dirty_since = None;
+    }
+
+    fn poll_outputs(&mut self) {
+        let totals = self.engine.feed.lock().totals;
+        if let Some(s) = self.cast.poll(totals) {
+            self.dialog = Some(Dialog::Summary(s));
+        }
+        for r in self.cast.finished_recordings() {
+            match r {
+                Ok(f) => self.toast(format!("Rekaman tersimpan di {}", f.display()), theme::OK),
+                Err(e) => self.toast(format!("Rekaman gagal: {e}"), theme::LIVE),
+            }
+        }
+    }
+}
+
+pub fn clock(since: Instant) -> String {
+    zionly_media::sources::format_time(since.elapsed().as_secs())
+}
+
+fn badge(ui: &mut Ui, text: &str, color: Color32) {
+    egui::Frame::new().fill(color).corner_radius(5).inner_margin(egui::Margin::symmetric(7, 2)).show(ui, |ui| {
+        ui.label(RichText::new(text).font(theme::bold(12.0)).color(theme::BASE));
+    });
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, root: &mut Ui, _: &mut eframe::Frame) {
+        let ctx = root.ctx().clone();
+        if ctx.input(|i| i.viewport().close_requested()) && self.cast.busy() && !self.quitting {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.dialog = Some(Dialog::ConfirmQuit);
+        }
+        let before = self.engine.project.lock().clone();
+        let mut p = before.clone();
+        if self.selected.is_some_and(|id| !p.scene().items.iter().any(|i| i.id == id)) {
+            self.selected = None;
+        }
+        self.poll_outputs();
+        if self.chat_after_live
+            && self
+                .cast
+                .stats()
+                .first()
+                .is_some_and(|s| s.state == State::Running && s.since.is_some_and(|t| t.elapsed() > Duration::from_secs(12)))
+        {
+            // TikTok perlu beberapa detik sebelum halaman LIVE-nya tersedia.
+            self.chat_after_live = false;
+            live_panel::connect(self, &p);
+        }
+        self.shortcuts(&ctx, &mut p);
+
+        let pad = |x, y| egui::Frame::new().fill(theme::PANEL).inner_margin(egui::Margin::symmetric(x, y));
+        Panel::top("atas").exact_size(50.0).frame(pad(14, 4)).show(root, |ui| self.top_bar(ui, &mut p));
+        Panel::left("kiri").exact_size(268.0).frame(pad(12, 12)).show(root, |ui| sidebar::show(self, ui, &mut p));
+        Panel::right("kanan").default_size(330.0).size_range(290.0..=460.0).frame(pad(12, 12)).show(root, |ui| {
+            ui.horizontal(|ui| {
+                for (t, name) in [(Tab::Live, "LIVE"), (Tab::Props, "Properti")] {
+                    let c = if self.tab == t { theme::TEXT } else { theme::MUTED };
+                    if ui.selectable_label(self.tab == t, RichText::new(name).font(theme::bold(14.0)).color(c)).clicked() {
+                        self.tab = t;
+                    }
+                }
+            });
+            ui.add_space(4.0);
+            match self.tab {
+                Tab::Live => live_panel::show(self, ui, &mut p),
+                Tab::Props => props::show(self, ui, &mut p),
+            }
+        });
+        Panel::bottom("bawah").exact_size(172.0).frame(pad(12, 10)).show(root, |ui| {
+            ui.horizontal(|ui| {
+                let w = ui.available_width() - 200.0;
+                let h = ui.available_height();
+                ui.allocate_ui_with_layout([w, h].into(), Layout::left_to_right(Align::Min), |ui| mixer::show(self, ui, &mut p));
+                self.deck(ui, &mut p);
+            });
+        });
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BASE).inner_margin(12)).show(root, |ui| {
+            self.banner(ui);
+            preview::show(self, ui, &mut p);
+        });
+        if p.settings.chat.floating {
+            live_panel::floating(self, &ctx, &mut p);
+        }
+        dialogs::show(self, &ctx, &mut p);
+        if matches!(self.dialog, Some(Dialog::Quit)) {
+            self.quitting = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+        self.show_toasts(&ctx);
+        self.after_frame(&ctx, before, p);
+
+        // Pratinjau mengikuti laju kanvas; saat jendela tidak terlihat, cukup sesekali.
+        let hidden = ctx.input(|i| i.viewport().minimized == Some(true));
+        let connected = self.engine.feed.lock().status == FeedStatus::Connected;
+        let ms = match (hidden, self.preview.moving() || connected) {
+            (true, _) => 500,
+            (false, true) => 33,
+            (false, false) => 66,
+        };
+        ctx.request_repaint_after(Duration::from_millis(ms));
+    }
+
+    fn on_exit(&mut self) {
+        self.cast.finish(Duration::from_secs(20));
+        self.feed = None;
+        self.login = None;
+        let p = self.engine.project.lock().clone();
+        self.save(p);
+        self.engine.shutdown();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn undo_and_redo() {
+        let (mut h, mut p) = (History::default(), Project::default());
+        h.record(&p);
+        p.scenes[0].name = "Satu".into();
+        h.record(&p);
+        p.active = 2;
+        h.record(&p);
+        assert_eq!(h.past.len(), 1, "pindah adegan bukan suntingan");
+        assert!(h.step(&mut p, true));
+        assert_eq!(p.scenes[0].name, "Utama");
+        assert!(!h.step(&mut p, true));
+        assert!(h.step(&mut p, false));
+        assert_eq!(p.scenes[0].name, "Satu");
+    }
+}

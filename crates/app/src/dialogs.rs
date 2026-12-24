@@ -1,0 +1,816 @@
+//! Dialog: sumber baru, siaran, pengaturan, audio, efek suara, gift, dan panduan awal.
+use crate::app::App;
+use crate::broadcast::Summary;
+use crate::icons::{self, Icon};
+use crate::props::{pick, row};
+use crate::templates::{self, Template};
+use crate::{hotkeys, theme};
+use eframe::egui::{self, ComboBox, DragValue, Rect, RichText, ScrollArea, Sense, Slider, TextEdit, Ui, Vec2, vec2};
+use std::sync::Arc;
+use zionly_domain::live::FeedStatus;
+use zionly_domain::model::*;
+use zionly_media::output::rtmp_url;
+use zionly_media::widgets::group;
+use zionly_media::{ffmpeg, platform};
+use zionly_tiktok::credentials::{Progress, Session, forget_login};
+
+/// Hasil uji performa: nama encoder dan kecepatannya, atau `None` bila gagal.
+type Bench = Arc<parking_lot::Mutex<Option<Option<(&'static str, f32)>>>>;
+
+#[derive(Default)]
+pub struct Testing(Option<Bench>);
+
+#[derive(Default)]
+pub struct Wizard {
+    step: usize,
+    template: Option<Template>,
+    test: Testing,
+}
+
+pub enum Dialog {
+    Wizard(Wizard),
+    NewScene,
+    AddSource,
+    GoLive,
+    ConfirmEnd,
+    ConfirmQuit,
+    Quit,
+    Settings(Testing),
+    Audio(Id),
+    Sounds,
+    Gifts,
+    Blocked(String),
+    Summary(Summary),
+}
+
+enum Next {
+    Stay,
+    Close,
+    Go(Dialog),
+}
+
+fn entry() -> Result<keyring::Entry, keyring::Error> {
+    keyring::Entry::new("zionly-live-studio", "euler-api-key")
+}
+pub fn load_api_key() -> String {
+    entry().and_then(|e| e.get_password()).unwrap_or_default()
+}
+/// Disimpan di brankas kata sandi sistem operasi, bukan di berkas proyek.
+pub fn save_api_key(k: &str) -> Result<(), String> {
+    let r = entry().and_then(|e| if k.trim().is_empty() { e.delete_credential() } else { e.set_password(k.trim()) });
+    match r {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+pub fn show(app: &mut App, ctx: &egui::Context, p: &mut Project) {
+    let Some(mut d) = app.dialog.take() else { return };
+    let width = match d {
+        Dialog::AddSource | Dialog::Wizard(_) => 620.0,
+        Dialog::Settings(_) | Dialog::GoLive => 560.0,
+        _ => 440.0,
+    };
+    let r = egui::Modal::new(egui::Id::unique("dialog")).show(ctx, |ui| {
+        ui.set_width(width);
+        match &mut d {
+            Dialog::Wizard(w) => wizard(app, ui, p, w),
+            Dialog::NewScene => new_scene(ui, p),
+            Dialog::AddSource => add_source(app, ui, p),
+            Dialog::GoLive => go_live(app, ui, p),
+            Dialog::ConfirmEnd => confirm(
+                ui,
+                "Akhiri LIVE?",
+                "Siaran ke TikTok akan berhenti. Rekaman tetap berjalan bila sedang aktif.",
+                "Akhiri LIVE",
+                || app.cast.end_live(),
+            ),
+            Dialog::ConfirmQuit => {
+                let mut quit = false;
+                let n = confirm(
+                    ui,
+                    "Siaran atau rekaman masih berjalan",
+                    "Keluar akan menghentikannya. Rekaman tetap disimpan.",
+                    "Hentikan dan keluar",
+                    || quit = true,
+                );
+                if quit { Next::Go(Dialog::Quit) } else { n }
+            }
+            Dialog::Quit => Next::Stay,
+            Dialog::Settings(t) => settings(app, ui, p, t),
+            Dialog::Audio(id) => audio(app, ui, p, *id),
+            Dialog::Sounds => sounds(app, ui, p),
+            Dialog::Gifts => gifts(ui, p),
+            Dialog::Blocked(t) => blocked(app, ui, p, t),
+            Dialog::Summary(s) => summary(ui, s),
+        }
+    });
+    let keep_open = matches!(d, Dialog::Wizard(_) | Dialog::Quit | Dialog::Summary(_));
+    let dismissed = r.should_close() && !keep_open;
+    // Dialog yang dibuka dari dalam dialog lain didahulukan.
+    if app.dialog.is_none() {
+        app.dialog = match r.inner {
+            Next::Go(d) => Some(d),
+            Next::Stay if !dismissed => Some(d),
+            _ => None,
+        };
+    }
+    if app.dialog.is_none()
+        && !app.cast.on_air()
+        && !matches!(app.login.as_ref().map(|l| l.progress.lock().clone()), Some(Progress::Found(_)))
+    {
+        app.login = None;
+    }
+}
+
+fn heading(ui: &mut Ui, t: &str) {
+    ui.heading(t);
+    ui.add_space(6.0);
+}
+
+fn note(ui: &mut Ui, t: &str) {
+    ui.add(egui::Label::new(RichText::new(t).size(12.5).color(theme::MUTED)).wrap());
+}
+
+/// Deretan tombol di kanan bawah. Mengembalikan (utama, batal).
+fn actions(ui: &mut Ui, main: &str, enabled: bool, danger: bool) -> (bool, bool) {
+    ui.add_space(12.0);
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        let fill = if danger { theme::LIVE } else { theme::ACCENT };
+        let b = egui::Button::new(RichText::new(main).font(theme::bold(14.0)).color(theme::BASE)).fill(fill).min_size(vec2(96.0, 32.0));
+        let go = ui.add_enabled(enabled, b).clicked();
+        (go, ui.add(egui::Button::new("Batal").min_size(vec2(72.0, 32.0))).clicked())
+    })
+    .inner
+}
+
+fn done(ui: &mut Ui) -> Next {
+    ui.add_space(12.0);
+    let r = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.add(egui::Button::new("Selesai").min_size(vec2(96.0, 32.0))).clicked()
+    });
+    if r.inner { Next::Close } else { Next::Stay }
+}
+
+fn confirm(ui: &mut Ui, title: &str, text: &str, yes: &str, run: impl FnOnce()) -> Next {
+    heading(ui, title);
+    ui.label(text);
+    match actions(ui, yes, true, true) {
+        (true, _) => {
+            run();
+            Next::Close
+        }
+        (_, true) => Next::Close,
+        _ => Next::Stay,
+    }
+}
+
+fn template_card(ui: &mut Ui, t: Template, o: Orientation, on: bool) -> bool {
+    let (r, resp) = ui.allocate_exact_size(vec2(112.0, 138.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, t.name()));
+    ui.painter().rect_filled(r, 9.0, if resp.hovered() || on { theme::HOVER } else { theme::RAISED });
+    if on || resp.has_focus() {
+        ui.painter().rect_stroke(r, 9.0, (1.5, theme::ACCENT), egui::StrokeKind::Inside);
+    }
+    let (cw, ch) = o.size();
+    let k = (92.0 / cw).min(94.0 / ch);
+    let c = Rect::from_center_size(r.center_top() + vec2(0.0, 58.0), vec2(cw, ch) * k);
+    ui.painter().rect_filled(c, 3.0, theme::BASE);
+    let tones = [theme::LINE, theme::MUTED, theme::ACCENT, theme::INFO];
+    for (n, b) in t.boxes(o).iter().enumerate() {
+        let a = c.min + vec2(b[0] * c.width(), b[1] * c.height());
+        ui.painter().rect_filled(Rect::from_min_size(a, vec2(b[2] * c.width(), b[3] * c.height())).shrink(1.0), 2.0, tones[n % 4]);
+    }
+    ui.painter().text(
+        r.center_bottom() - vec2(0.0, 14.0),
+        egui::Align2::CENTER_CENTER,
+        t.name(),
+        egui::FontId::proportional(13.0),
+        theme::TEXT,
+    );
+    resp.on_hover_text(t.about()).clicked()
+}
+
+fn new_scene(ui: &mut Ui, p: &mut Project) -> Next {
+    heading(ui, "Adegan baru");
+    ui.label("Pilih susunan awal. Semuanya bisa diubah nanti.");
+    let mut chosen = None;
+    ui.horizontal_wrapped(|ui| {
+        for t in Template::ALL {
+            if template_card(ui, t, p.orientation, false) {
+                chosen = Some(t);
+            }
+        }
+    });
+    let Some(t) = chosen else { return Next::Stay };
+    let items = t.build(p);
+    let id = p.new_id();
+    p.scenes.push(Scene { id, name: if t == Template::Empty { format!("Adegan {}", p.scenes.len() + 1) } else { t.name().into() }, items });
+    p.active = id;
+    Next::Close
+}
+
+fn source_card(ui: &mut Ui, icon: Icon, name: &str, about: &str) -> bool {
+    let (r, resp) = ui.allocate_exact_size(vec2(198.0, 58.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+    ui.painter().rect_filled(r, 9.0, if resp.hovered() { theme::HOVER } else { theme::RAISED });
+    if resp.has_focus() {
+        ui.painter().rect_stroke(r, 9.0, (1.5, theme::ACCENT), egui::StrokeKind::Inside);
+    }
+    icons::paint(ui, icon, Rect::from_center_size(r.left_center() + vec2(26.0, 0.0), Vec2::splat(24.0)), theme::ACCENT);
+    let x = r.left() + 50.0;
+    ui.painter().text(egui::pos2(x, r.center().y - 9.0), egui::Align2::LEFT_CENTER, name, theme::bold(13.5), theme::TEXT);
+    ui.painter().text(egui::pos2(x, r.center().y + 10.0), egui::Align2::LEFT_CENTER, about, egui::FontId::proportional(11.5), theme::MUTED);
+    resp.clicked()
+}
+
+fn add_source(app: &mut App, ui: &mut Ui, p: &mut Project) -> Next {
+    heading(ui, "Tambah sumber");
+    let mut add: Option<(Option<String>, Kind)> = None;
+    let group_of = |ui: &mut Ui, title: &str| {
+        ui.label(RichText::new(title).font(theme::bold(13.5)).color(theme::MUTED));
+    };
+    let browse = |kind: &str, ext: &[&str]| {
+        let f = rfd::FileDialog::new().add_filter(kind, ext).pick_file()?;
+        Some((f.file_stem().map(|s| s.to_string_lossy().chars().take(40).collect::<String>()), f))
+    };
+    group_of(ui, "Tangkapan");
+    ui.horizontal_wrapped(|ui| {
+        if source_card(ui, Icon::Camera, "Kamera", "Webcam atau capture card") {
+            add = Some((None, templates::camera()));
+        }
+        if source_card(ui, Icon::Screen, "Layar", "Seluruh layar") {
+            add = Some((None, templates::screen(p)));
+        }
+        if source_card(ui, Icon::Window, "Jendela atau game", "Satu aplikasi saja") {
+            add = Some((
+                None,
+                if platform::is_wayland() { templates::screen(p) } else { Kind::Window { id: String::new(), title: String::new() } },
+            ));
+        }
+    });
+    group_of(ui, "Media");
+    ui.horizontal_wrapped(|ui| {
+        if source_card(ui, Icon::Image, "Gambar", "PNG, JPG, WebP, GIF")
+            && let Some((n, path)) = browse("Gambar", &["png", "jpg", "jpeg", "webp", "gif", "bmp"])
+        {
+            add = Some((n, Kind::Image { path }));
+        }
+        if source_card(ui, Icon::Film, "Video", "Berulang, dengan suara")
+            && let Some((n, path)) = browse("Video", &["mp4", "mkv", "webm", "mov", "avi", "gif"])
+        {
+            add = Some((n, Kind::Video { path, looped: true }));
+        }
+        if source_card(ui, Icon::Globe, "Halaman web", "Overlay lewat tautan") {
+            add = Some((None, Kind::Web { url: String::new(), width: 800, height: 600, mute: false }));
+        }
+        if source_card(ui, Icon::Text, "Teks", "Judul atau info") {
+            add = Some((None, templates::text("Teks baru")));
+        }
+        if source_card(ui, Icon::Palette, "Warna", "Latar polos atau gradasi") {
+            add = Some((None, Kind::Color { a: [38, 70, 83, 255], b: [18, 23, 27, 255], angle: 160.0 }));
+        }
+    });
+    group_of(ui, "Widget LIVE");
+    ui.horizontal_wrapped(|ui| {
+        for (icon, name, about, kind) in [
+            (Icon::Alert, "Alert", "Gift dan pengikut baru", templates::alert as fn() -> Kind),
+            (Icon::Chat, "Kotak chat", "Chat penonton di layar", templates::chat_box),
+            (Icon::Target, "Target", "Pengikut, suka, atau koin", templates::goal),
+            (Icon::Trophy, "Peringkat gift", "Pemberi gift teratas", templates::ranking),
+            (Icon::Poll, "Polling chat", "Pilih lewat nomor di chat", templates::poll),
+            (Icon::Timer, "Hitung mundur", "Sebelum mulai atau jeda", templates::timer),
+        ] {
+            if source_card(ui, icon, name, about) {
+                add = Some((None, kind()));
+            }
+        }
+        if source_card(ui, Icon::Clock, "Jam", "Waktu setempat") {
+            add = Some((None, Kind::Clock { seconds: false, style: TextStyle::default() }));
+        }
+    });
+    let full = p.scene().items.len() >= 40;
+    if let Some((name, kind)) = add {
+        if full {
+            app.toast("Satu adegan paling banyak 40 sumber", theme::LIVE);
+        } else {
+            app.add_item(p, name, kind);
+        }
+        return Next::Close;
+    }
+    done(ui)
+}
+
+fn go_live(app: &mut App, ui: &mut Ui, p: &mut Project) -> Next {
+    heading(ui, "Mulai LIVE");
+    let found = app.login.as_ref().map(|l| l.progress.lock().clone());
+    if let Some(Progress::Found(c)) = &found
+        && app.key != c.key
+    {
+        p.settings.server.clone_from(&c.server);
+        app.key.clone_from(&c.key);
+    }
+    ui.label(RichText::new("Ambil dari akun TikTok").font(theme::bold(14.0)));
+    ui.label(
+        "Jendela TikTok resmi akan terbuka. Login dan mulai LIVE di sana; bila TikTok memberi stream key, isian di bawah terisi sendiri.",
+    );
+    ui.horizontal(|ui| {
+        let open = matches!(found, Some(Progress::Opening | Progress::Waiting | Progress::NotOffered));
+        if open {
+            if ui.button("Tutup jendela TikTok").clicked() {
+                app.login = None;
+            }
+        } else if icons::wide(ui, Icon::Key, "Buka TikTok", None, 0.0).clicked() {
+            app.login = Some(Session::open(data_dir().join("profil-tiktok")));
+        }
+        let (text, color) = match &found {
+            None | Some(Progress::Closed) => ("", theme::MUTED),
+            Some(Progress::Opening) => ("Membuka peramban", theme::MUTED),
+            Some(Progress::Waiting) => ("Menunggu Anda memulai LIVE di jendela TikTok", theme::ACCENT),
+            Some(Progress::NotOffered) => ("TikTok hanya menawarkan aplikasi LIVE Studio untuk akun ini, tanpa stream key", theme::LIVE),
+            Some(Progress::Found(_)) => ("Stream key diterima", theme::OK),
+            Some(Progress::Failed(e)) => (e.as_str(), theme::LIVE),
+        };
+        ui.add(egui::Label::new(RichText::new(text).color(color)).wrap());
+    });
+    note(
+        ui,
+        "Cara ini tidak resmi dan bisa berhenti bekerja saat TikTok mengubah halamannya. Login tersimpan di komputer ini saja dan bisa dihapus dari Pengaturan.",
+    );
+    ui.separator();
+    ui.label(RichText::new("Atau isi sendiri").font(theme::bold(14.0)));
+    row(ui, "Alamat server", |ui| {
+        ui.add(TextEdit::singleline(&mut p.settings.server).hint_text("rtmp://").desired_width(400.0));
+    });
+    row(ui, "Stream key", |ui| {
+        ui.add(TextEdit::singleline(&mut app.key).password(true).desired_width(400.0));
+    });
+    note(ui, "Stream key tidak disimpan. Jangan tunjukkan ke siapa pun.");
+    if p.settings.dual {
+        ui.separator();
+        let side = |o| if o == Orientation::Portrait { "potret" } else { "lanskap" };
+        ui.label(RichText::new(format!("Tujuan kedua untuk kanvas {} (opsional)", side(p.orientation.other()))).font(theme::bold(14.0)));
+        note(
+            ui,
+            &format!(
+                "TikTok menerima kanvas {}. Lewat RTMP satu key hanya membawa satu gambar, jadi kanvas satunya butuh server dan key sendiri.",
+                side(p.orientation)
+            ),
+        );
+        row(ui, "Alamat server", |ui| {
+            ui.add(TextEdit::singleline(&mut app.second.0).hint_text("rtmp://").desired_width(400.0));
+        });
+        row(ui, "Stream key", |ui| {
+            ui.add(TextEdit::singleline(&mut app.second.1).password(true).desired_width(400.0));
+        });
+    }
+    ui.separator();
+    ui.checkbox(&mut p.settings.record_while_live, "Rekam juga ke komputer");
+    if app.engine.feed.lock().status == FeedStatus::Off {
+        ui.checkbox(&mut p.settings.chat.connect_on_live, "Sambungkan chat setelah LIVE mulai");
+        if p.settings.chat.connect_on_live {
+            row(ui, "Akun", |ui| {
+                ui.add(TextEdit::singleline(&mut p.settings.chat.user).hint_text("@namapengguna"));
+            });
+        }
+    }
+    let main = rtmp_url(&p.settings.server, &app.key);
+    let second = p.settings.dual && !(app.second.0.trim().is_empty() && app.second.1.trim().is_empty());
+    let check = main.and(if second { rtmp_url(&app.second.0, &app.second.1) } else { Ok(String::new()) });
+    let problem = if !ffmpeg::available() { Some("FFmpeg belum terpasang") } else { check.err() };
+    if let Some(e) = problem {
+        ui.label(RichText::new(e).color(theme::ACCENT));
+    }
+    match actions(ui, "Mulai LIVE", problem.is_none(), true) {
+        (true, _) => {
+            app.cast.go_live(&app.engine, p, (p.settings.server.clone(), app.key.clone()), second.then(|| app.second.clone()));
+            app.chat_after_live = app.feed.is_none() && p.settings.chat.connect_on_live && !p.settings.chat.user.trim().is_empty();
+            Next::Close
+        }
+        (_, true) => Next::Close,
+        _ => Next::Stay,
+    }
+}
+
+fn quality(ui: &mut Ui, p: &mut Project, busy: bool, t: &mut Testing) {
+    let s = &mut p.settings;
+    ui.add_enabled_ui(!busy, |ui| {
+        row(ui, "Resolusi", |ui| {
+            for (v, n) in [(720, "720p"), (1080, "1080p")] {
+                ui.selectable_value(&mut s.short_side, v, n);
+            }
+            ui.separator();
+            for v in [30, 60] {
+                ui.selectable_value(&mut s.fps, v, format!("{v} fps"));
+            }
+        });
+        row(ui, "Bitrate video", |ui| {
+            ui.add(Slider::new(&mut s.video_kbps, 1000..=10000).step_by(250.0).suffix(" kbps"));
+        });
+        row(ui, "Bitrate audio", |ui| {
+            for v in [96, 128, 192] {
+                ui.selectable_value(&mut s.audio_kbps, v, format!("{v} kbps"));
+            }
+        });
+        row(ui, "Encoder", |ui| {
+            let list = ffmpeg::encoders();
+            let name = |id: &str| list.iter().flatten().find(|e| e.id == id).map_or("Otomatis", |e| e.name);
+            ComboBox::from_id_salt("encoder").selected_text(name(&s.encoder)).width(200.0).show_ui(ui, |ui| {
+                ui.selectable_value(&mut s.encoder, String::new(), "Otomatis");
+                for e in list.iter().flatten() {
+                    ui.selectable_value(&mut s.encoder, e.id.into(), e.name);
+                }
+            });
+        });
+    });
+    let (w, h) = p.canvas_px(p.orientation);
+    let fps = p.settings.fps as f32;
+    ui.horizontal(|ui| {
+        let running = t.0.as_ref().is_some_and(|b| b.lock().is_none());
+        if ui.add_enabled(!running && !busy && ffmpeg::available(), egui::Button::new("Uji performa")).clicked() {
+            let slot = Bench::default();
+            t.0 = Some(slot.clone());
+            let (enc, ctx) = (p.settings.encoder.clone(), ui.ctx().clone());
+            std::thread::spawn(move || {
+                let r = ffmpeg::benchmark(&enc, w, h);
+                *slot.lock() = Some(r);
+                ctx.request_repaint();
+            });
+        }
+        let Some(b) = &t.0 else { return };
+        match *b.lock() {
+            None => {
+                ui.spinner();
+            }
+            Some(None) => {
+                ui.label(RichText::new("Uji gagal dijalankan").color(theme::LIVE));
+            }
+            Some(Some((name, speed))) => {
+                let k = speed / fps;
+                let (text, c) = if k > 2.0 {
+                    ("lancar", theme::OK)
+                } else if k > 1.2 {
+                    ("pas-pasan, pertimbangkan 720p", theme::ACCENT)
+                } else {
+                    ("terlalu berat, turunkan resolusi", theme::LIVE)
+                };
+                ui.label(RichText::new(format!("{name}: {speed:.0} fps, {text}")).color(c));
+            }
+        }
+    });
+}
+
+fn settings(app: &mut App, ui: &mut Ui, p: &mut Project, t: &mut Testing) -> Next {
+    heading(ui, "Pengaturan");
+    let busy = app.cast.busy();
+    let part = |ui: &mut Ui, s: &str| {
+        ui.add_space(8.0);
+        ui.label(RichText::new(s).font(theme::bold(14.0)));
+    };
+    ScrollArea::vertical().max_height(480.0).auto_shrink([false, true]).show(ui, |ui| {
+        part(ui, "Kualitas siaran dan rekaman");
+        if busy {
+            note(ui, "Tidak bisa diubah selama siaran atau rekaman berjalan.");
+        }
+        quality(ui, p, busy, t);
+        let s = &mut p.settings;
+        part(ui, "Rekaman");
+        row(ui, "Folder", |ui| {
+            if ui.button("Pilih").clicked()
+                && let Some(d) = rfd::FileDialog::new().pick_folder()
+            {
+                s.record_dir = d;
+            }
+            ui.add(egui::Label::new(s.record_dir.display().to_string()).truncate());
+        });
+        part(ui, "Pindah adegan");
+        row(ui, "Transisi", |ui| {
+            for (v, n) in [(Transition::Cut, "Langsung"), (Transition::Fade, "Memudar"), (Transition::Slide, "Bergeser")] {
+                ui.selectable_value(&mut s.transition, v, n);
+            }
+        });
+        row(ui, "Lama", |ui| {
+            ui.add_enabled(s.transition != Transition::Cut, Slider::new(&mut s.transition_ms, 100..=1500).suffix(" ms"));
+        });
+        part(ui, "Jendela chat mengambang");
+        row(ui, "Latar", |ui| {
+            ui.add(Slider::new(&mut s.chat.float_opacity, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)));
+        });
+        ui.checkbox(&mut s.chat.float_on_top, "Selalu di atas");
+        ui.checkbox(&mut s.chat.float_click_through, "Klik tembus ke game");
+        if platform::is_wayland() || s.x11 {
+            ui.checkbox(&mut s.x11, "Jalankan lewat XWayland (berlaku setelah aplikasi dibuka ulang)");
+            note(ui, "Wayland tidak mengizinkan aplikasi menaruh dirinya selalu di atas. XWayland bisa, tetapi tulisan mungkin kurang tajam pada layar dengan skala besar.");
+        }
+        part(ui, "Pintasan global");
+        if ui.checkbox(&mut s.hotkeys, "Aktif").changed() {
+            app.hotkeys = if s.hotkeys {
+                hotkeys::Hotkeys::register().map_err(|e| app.toast(format!("Pintasan tidak bisa dipasang: {e}"), theme::LIVE)).ok()
+            } else {
+                None
+            };
+        }
+        for (k, v) in hotkeys::HELP {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(*k).font(theme::bold(12.5)));
+                ui.label(RichText::new(*v).size(12.5).color(theme::MUTED));
+            });
+        }
+        if platform::is_wayland() {
+            note(ui, "Di Wayland pintasan hanya terbaca saat jendela Zionly atau jendela X11 sedang aktif.");
+        }
+        part(ui, "Komponen");
+        row(ui, "FFmpeg", |ui| match app.ffmpeg.lock().clone() {
+            Some(Some(v)) => {
+                ui.add(egui::Label::new(v).truncate());
+            }
+            Some(None) => {
+                ui.label(RichText::new("belum terpasang").color(theme::LIVE));
+            }
+            None => {
+                ui.spinner();
+            }
+        });
+        row(ui, "Lokasi sendiri", |ui| {
+            ui.add(TextEdit::singleline(&mut s.ffmpeg).hint_text("kosongkan untuk otomatis").desired_width(260.0)).on_hover_text("Dipakai setelah aplikasi dibuka ulang");
+        });
+        part(ui, "Akun TikTok di komputer ini");
+        if ui.button("Hapus sesi login TikTok").clicked() {
+            app.login = None;
+            app.key.clear();
+            match forget_login(&data_dir().join("profil-tiktok")) {
+                Ok(()) => app.toast("Sesi login TikTok dihapus", theme::OK),
+                Err(e) => app.toast(format!("Sesi belum terhapus, tutup jendela TikTok lalu coba lagi: {e}"), theme::LIVE),
+            }
+        }
+        ui.add_space(8.0);
+        note(ui, concat!("Zionly Live Studio ", env!("CARGO_PKG_VERSION"), ". Bukan produk TikTok dan tidak berafiliasi dengan TikTok."));
+    });
+    done(ui)
+}
+
+fn device_name(d: &AudioDevice, list: &[(AudioDevice, String)]) -> String {
+    list.iter().find(|x| x.0 == *d).map_or_else(|| "Perangkat tidak terpasang".into(), |x| x.1.clone())
+}
+
+fn audio(app: &mut App, ui: &mut Ui, p: &mut Project, id: Id) -> Next {
+    let list = app.devices.lock().audio.clone();
+    let Some(a) = p.audio.iter_mut().find(|a| a.id == id) else { return Next::Close };
+    heading(ui, "Pengaturan audio");
+    row(ui, "Nama", |ui| {
+        ui.add(TextEdit::singleline(&mut a.name).char_limit(30));
+    });
+    row(ui, "Perangkat", |ui| {
+        ComboBox::from_id_salt("audio").selected_text(device_name(&a.device, &list)).width(270.0).truncate().show_ui(ui, |ui| {
+            for (d, n) in &list {
+                ui.selectable_value(&mut a.device, d.clone(), n);
+            }
+        });
+    });
+    row(ui, "Tunda suara", |ui| {
+        ui.add(DragValue::new(&mut a.delay_ms).range(0..=5000).suffix(" ms"))
+            .on_hover_text("Menyamakan suara dengan gambar kamera yang terlambat");
+    });
+    ui.checkbox(&mut a.denoise, "Redam bising latar");
+    ui.checkbox(&mut a.mono, "Jadikan mono");
+    ui.checkbox(&mut a.monitor, "Dengarkan di headphone");
+    note(ui, "Pakai headphone saat mendengarkan. Suara pantauan juga ikut tertangkap kanal Suara komputer.");
+    let mut gone = false;
+    if p.audio.len() > 1 {
+        ui.add_space(6.0);
+        gone = ui.button("Hapus kanal ini").clicked();
+    }
+    if gone {
+        p.audio.retain(|a| a.id != id);
+        return Next::Close;
+    }
+    done(ui)
+}
+
+const SOUND: &[&str] = &["mp3", "wav", "ogg", "m4a", "flac", "opus"];
+
+fn sounds(app: &mut App, ui: &mut Ui, p: &mut Project) -> Next {
+    heading(ui, "Efek suara");
+    if p.sounds.is_empty() {
+        ui.label("Tambahkan berkas suara, lalu putar kapan saja saat LIVE.");
+    }
+    let mut gone = None;
+    ScrollArea::vertical().max_height(340.0).show(ui, |ui| {
+        for s in &mut p.sounds {
+            ui.horizontal(|ui| {
+                if icons::tinted(ui, Icon::Play, "Putar", theme::ACCENT, false).clicked() {
+                    app.engine.play_sound(&s.path, s.volume);
+                }
+                ui.add(TextEdit::singleline(&mut s.name).char_limit(30).desired_width(150.0));
+                ui.add(Slider::new(&mut s.volume, 0.0..=1.5).show_value(false));
+                if icons::button(ui, Icon::Trash, "Hapus dari daftar").clicked() {
+                    gone = Some(s.id);
+                }
+            });
+        }
+    });
+    p.sounds.retain(|s| Some(s.id) != gone);
+    ui.horizontal(|ui| {
+        if icons::wide(ui, Icon::Plus, "Tambah suara", None, 0.0).clicked() {
+            for path in rfd::FileDialog::new().add_filter("Suara", SOUND).pick_files().unwrap_or_default() {
+                let id = p.new_id();
+                let name = path.file_stem().map(|s| s.to_string_lossy().chars().take(30).collect()).unwrap_or_default();
+                p.sounds.push(Sound { id, name, path, volume: 0.8 });
+            }
+        }
+        if ui.button("Hentikan semua").clicked() {
+            app.engine.mixer.stop_effects();
+        }
+    });
+    ui.checkbox(&mut p.settings.hear_effects, "Putar juga di headphone saya");
+    note(ui, "Matikan bila kanal Suara komputer aktif, supaya efek tidak terdengar dua kali oleh penonton.");
+    done(ui)
+}
+
+fn gifts(ui: &mut Ui, p: &mut Project) -> Next {
+    heading(ui, "Gift saya");
+    ui.label("Atur gambar dan suara sendiri untuk gift tertentu. Nama harus sama dengan nama gift di TikTok.");
+    let mut gone = None;
+    ScrollArea::vertical().max_height(340.0).show(ui, |ui| {
+        for (n, g) in p.gifts.iter_mut().enumerate() {
+            ui.horizontal(|ui| {
+                icons::gift(ui, &g.gift, 26.0);
+                ui.add(TextEdit::singleline(&mut g.gift).hint_text("Nama gift").char_limit(60).desired_width(120.0));
+                let mut choose = |label: &str, slot: &mut Option<std::path::PathBuf>, kind: &str, ext: &[&str]| {
+                    let name = slot.as_ref().and_then(|f| f.file_name()).map(|n| n.to_string_lossy().chars().take(14).collect::<String>());
+                    if ui.button(name.unwrap_or_else(|| label.into())).clicked() {
+                        *slot = rfd::FileDialog::new().add_filter(kind, ext).pick_file();
+                    }
+                };
+                choose("Gambar", &mut g.image, "Gambar", &["png", "jpg", "jpeg", "webp"]);
+                choose("Suara", &mut g.sound, "Suara", SOUND);
+                if icons::button(ui, Icon::Trash, "Hapus").clicked() {
+                    gone = Some(n);
+                }
+            });
+        }
+    });
+    gone.map(|n| p.gifts.remove(n));
+    if icons::wide(ui, Icon::Plus, "Tambah gift", None, 0.0).clicked() {
+        p.gifts.push(GiftMedia { gift: String::new(), image: None, sound: None });
+    }
+    note(ui, "Gift lain memakai gambar bawaan Zionly sesuai namanya, atau ikon kado bila belum ada gambarnya.");
+    done(ui)
+}
+
+fn blocked(app: &App, ui: &mut Ui, p: &mut Project, text: &mut String) -> Next {
+    heading(ui, "Kata yang disembunyikan");
+    ui.label("Satu kata atau frasa per baris.");
+    ui.add(TextEdit::multiline(text).desired_rows(8).desired_width(f32::INFINITY));
+    note(ui, "Chat yang memuatnya hilang dari panel dan overlay Zionly saja. Untuk memblokir di TikTok, atur di aplikasi TikTok.");
+    match actions(ui, "Simpan", true, false) {
+        (true, _) => {
+            let words: Vec<String> = text.lines().map(|l| l.trim().to_lowercase()).filter(|l| !l.is_empty()).collect();
+            app.engine.feed.lock().blocked.clone_from(&words);
+            p.settings.chat.blocked = words;
+            Next::Close
+        }
+        (_, true) => Next::Close,
+        _ => Next::Stay,
+    }
+}
+
+fn summary(ui: &mut Ui, s: &Summary) -> Next {
+    heading(ui, if s.error.is_some() { "LIVE terhenti" } else { "LIVE selesai" });
+    if let Some(e) = &s.error {
+        ui.add(egui::Label::new(RichText::new(e).color(theme::LIVE)).wrap());
+        ui.add_space(6.0);
+    }
+    let t = s.totals;
+    egui::Grid::new("ringkasan").num_columns(2).spacing([40.0, 8.0]).show(ui, |ui| {
+        for (k, v) in [
+            ("Durasi", zionly_media::sources::format_time(s.duration.as_secs())),
+            ("Penonton terbanyak", group(t.peak as u64)),
+            ("Suka", group(t.likes)),
+            ("Pengikut baru", group(t.follows as u64)),
+            ("Koin dari gift", group(t.diamonds)),
+            ("Data terkirim", format!("{:.0} MB", s.sent_mb)),
+            ("Frame hilang", group(s.dropped)),
+        ] {
+            ui.label(RichText::new(k).color(theme::MUTED));
+            ui.label(RichText::new(v).font(theme::bold(14.0)));
+            ui.end_row();
+        }
+    });
+    if t.peak == 0 {
+        note(ui, "Angka penonton dan gift hanya terisi bila chat tersambung selama LIVE.");
+    }
+    done(ui)
+}
+
+fn wizard(app: &mut App, ui: &mut Ui, p: &mut Project, w: &mut Wizard) -> Next {
+    let titles = ["Apa yang akan Anda siarkan?", "Kamera dan mikrofon", "Kualitas"];
+    ui.horizontal(|ui| {
+        icons::logo(ui, 22.0);
+        ui.label(RichText::new(format!("Langkah {} dari 3", w.step + 1)).color(theme::MUTED));
+    });
+    heading(ui, titles[w.step]);
+    match w.step {
+        0 => {
+            ui.horizontal(|ui| {
+                for (o, d, icon, n) in [
+                    (Orientation::Portrait, false, Icon::Portrait, "Potret"),
+                    (Orientation::Landscape, false, Icon::Landscape, "Lanskap"),
+                    (Orientation::Portrait, true, Icon::Dual, "Dual"),
+                ] {
+                    let on = p.settings.dual == d && (d || p.orientation == o);
+                    let fill = on.then_some((theme::ACCENT, theme::BASE));
+                    if icons::wide(ui, icon, n, fill, 110.0).clicked() {
+                        p.settings.dual = d;
+                        p.orientation = o;
+                    }
+                }
+            });
+            ui.add_space(6.0);
+            ui.horizontal_wrapped(|ui| {
+                for t in Template::ALL {
+                    if template_card(ui, t, p.orientation, w.template == Some(t)) {
+                        w.template = Some(t);
+                    }
+                }
+            });
+        }
+        1 => {
+            let d = app.devices.lock().clone();
+            let cameras = p
+                .scene_mut()
+                .items
+                .iter_mut()
+                .filter_map(|i| if let Kind::Camera { device, .. } = &mut i.kind { Some((i.id, device)) } else { None });
+            let mut any = false;
+            for (id, device) in cameras {
+                any = true;
+                row(ui, "Kamera", |ui| {
+                    pick(ui, &format!("kamera{id}"), &d.cameras, device);
+                });
+            }
+            if !any {
+                note(ui, "Susunan ini tidak memakai kamera. Kamera bisa ditambahkan nanti dari daftar Sumber.");
+            }
+            let levels = app.engine.mixer.levels.lock().clone();
+            for a in p.audio.iter_mut().filter(|a| matches!(a.device, AudioDevice::Mic(_))) {
+                row(ui, "Mikrofon", |ui| {
+                    ComboBox::from_id_salt(a.id).selected_text(device_name(&a.device, &d.audio)).width(270.0).truncate().show_ui(
+                        ui,
+                        |ui| {
+                            for (dev, n) in d.audio.iter().filter(|x| matches!(x.0, AudioDevice::Mic(_))) {
+                                ui.selectable_value(&mut a.device, dev.clone(), n);
+                            }
+                        },
+                    );
+                });
+                let l = levels.get(&a.id).copied().unwrap_or(0.0);
+                let ok = l > 0.01;
+                ui.label(RichText::new(if ok { "Suara terdengar" } else { "Coba bicara untuk menguji mikrofon" }).color(if ok {
+                    theme::OK
+                } else {
+                    theme::MUTED
+                }));
+                ui.checkbox(&mut a.denoise, "Redam bising latar");
+            }
+        }
+        _ => {
+            ui.label("Bitrate 4000 kbps butuh kecepatan unggah sekitar 7 Mbps. Jalankan uji untuk memastikan komputer ini sanggup.");
+            quality(ui, p, false, &mut w.test);
+        }
+    }
+    ui.add_space(12.0);
+    let mut next = Next::Stay;
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        let last = w.step == 2;
+        let b = egui::Button::new(RichText::new(if last { "Mulai pakai" } else { "Lanjut" }).font(theme::bold(14.0)).color(theme::BASE));
+        let ready = w.step > 0 || w.template.is_some();
+        if ui.add_enabled(ready, b.fill(theme::ACCENT).min_size(vec2(110.0, 32.0))).clicked() {
+            if w.step == 0
+                && let Some(t) = w.template
+            {
+                let items = t.build(p);
+                let s = p.scene_mut();
+                s.items = items;
+                let (id, empty) = (s.id, t == Template::Empty);
+                if !empty && let Some(s) = p.scenes.iter_mut().find(|s| s.id == id) {
+                    s.name = t.name().into();
+                }
+                if let Some(n) = p.scenes.iter().position(|s| s.id != id && s.items.is_empty()) {
+                    p.scenes[n].items = Template::Break.build(p);
+                }
+            }
+            if last {
+                next = Next::Close;
+            }
+            w.step = (w.step + 1).min(2);
+        }
+        if w.step > 0 && ui.button("Kembali").clicked() {
+            w.step -= 1;
+        }
+        if ui.button("Lewati").clicked() {
+            next = Next::Close;
+        }
+    });
+    next
+}

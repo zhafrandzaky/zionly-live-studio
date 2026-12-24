@@ -1,0 +1,28 @@
+[package]
+name = "zionly-live-studio"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Studio siaran langsung native untuk Linux dan Windows"
+
+[dependencies]
+zionly-browser.workspace = true
+zionly-domain.workspace = true
+zionly-media.workspace = true
+zionly-tiktok.workspace = true
+anyhow.workspace = true
+crossbeam-channel.workspace = true
+eframe = "0.38"
+global-hotkey = "0.11"
+keyring = { version = "3", features = ["windows-native", "async-secret-service", "async-io", "crypto-rust"] }
+log.workspace = true
+parking_lot.workspace = true
+rfd = "0.18"
+simplelog = "0.12"
+sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+
+[build-dependencies]
+winresource = "0.1"
+
+[lints]
+workspace = true
