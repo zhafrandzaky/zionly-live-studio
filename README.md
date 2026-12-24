@@ -1,6 +1,8 @@
-<img src="assets/brand/icon-256.png" width="88" alt="Logo Zionly">
+<p align="center">
+  <img src="assets/brand/icon-256.png" width="104" alt="Logo Zionly">
+</p>
 
-# Zionly Live Studio
+<h1 align="center">Zionly Live Studio</h1>
 
 Studio siaran langsung native untuk Linux dan Windows, ditulis dengan Rust. Fungsi dan alur kerjanya mengikuti kebutuhan streamer TikTok LIVE: adegan, sumber, overlay, chat, gift, rekaman, dan siaran potret, lanskap, atau keduanya sekaligus.
 

@@ -3,10 +3,11 @@ name: Periksa
 on:
   push:
     branches: [main]
+    paths-ignore: ['**.md']
   pull_request:
 
 concurrency:
-  group: periksa-${{ github.ref }}
+  group: uji-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -18,18 +19,26 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked --no-run
       - run: cargo test --workspace --locked
+        timeout-minutes: 5
 
   windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
       - run: choco install ffmpeg -y --no-progress
+      - run: cargo test --workspace --locked --no-run
       - run: cargo test --workspace --locked
+        timeout-minutes: 5
       - run: cargo build --release --locked
       - name: Laporan perangkat
         shell: bash

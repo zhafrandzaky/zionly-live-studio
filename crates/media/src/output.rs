@@ -302,11 +302,21 @@ fn run_once(
         video.add(id, vtx, cfg.w * cfg.h * 4, cfg.orientation);
         mixer.add_sink(id, atx);
         let mut deadline = None;
+        // Antrean yang penuh selagi FFmpeg menyala bukan gambar yang hilang dari siaran.
+        let mut warmup = 0;
         let status = loop {
             if let Some(code) = child.0.try_wait()? {
                 break Some(code);
             }
-            st.lock().dropped = dropped0 + video.dropped(id);
+            let dropped = video.dropped(id);
+            {
+                let mut s = st.lock();
+                if matches!(s.state, State::Running | State::Finishing) {
+                    s.dropped = dropped0 + dropped.saturating_sub(warmup);
+                } else {
+                    warmup = dropped;
+                }
+            }
             if stop.load(Ordering::Relaxed) && deadline.is_none() {
                 video.remove(id);
                 mixer.remove_sink(id);

@@ -15,6 +15,8 @@ mod templates;
 mod theme;
 
 use eframe::egui;
+use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup};
+use std::sync::Arc;
 use zionly_domain::model::{Project, data_dir};
 
 const HELP: &str = "Zionly Live Studio
@@ -55,6 +57,7 @@ fn main() -> eframe::Result {
             .with_inner_size([1360.0, 840.0])
             .with_min_inner_size([1040.0, 660.0])
             .with_icon(icons::app_icon()),
+        wgpu_options: graphics(),
         ..Default::default()
     };
     eframe::run_native(
@@ -62,6 +65,21 @@ fn main() -> eframe::Result {
         options,
         Box::new(move |cc| Ok(Box::new(app::App::new(cc, project, path, first_run, warning)))),
     )
+}
+
+/// Pengaturan bawaan egui meminta batas yang tidak dimiliki driver lama, sehingga jendela gagal dibuka.
+/// Batas yang diminta diturunkan ke kemampuan kartu grafis yang ada.
+fn graphics() -> WgpuConfiguration {
+    let mut config = eframe::NativeOptions::default().wgpu_options;
+    if let WgpuSetup::CreateNew(setup) = &mut config.wgpu_setup {
+        let wanted = setup.device_descriptor.clone();
+        setup.device_descriptor = Arc::new(move |adapter| {
+            let mut desc = wanted(adapter);
+            desc.required_limits = desc.required_limits.or_worse_values_from(&adapter.limits());
+            desc
+        });
+    }
+    config
 }
 
 /// Mengembalikan proyek, apakah ini pertama kali dibuka, dan peringatan bila ada.
