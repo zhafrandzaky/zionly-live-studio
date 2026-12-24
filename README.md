@@ -24,7 +24,7 @@ Daftar lengkap beserta status ujinya ada di [docs/fitur.md](docs/fitur.md).
 
 ## Pasang di Linux
 
-Butuh prosesor x86_64, glibc 2.28 ke atas, dan FFmpeg 4.2 ke atas. Itu mencakup Ubuntu 20.04, Linux Mint 20, Debian 10, Fedora 29, serta Arch, CachyOS, Manjaro, dan openSUSE Tumbleweed terbaru.
+Butuh prosesor x86_64, glibc 2.28 ke atas, dan FFmpeg 4.2 ke atas. Itu mencakup Ubuntu 20.04, Linux Mint 20, Debian 11, dan Fedora 32 ke atas, serta Arch, CachyOS, Manjaro, dan openSUSE Tumbleweed terbaru.
 
 1. Unduh `zionly-live-studio-*-linux-x86_64.tar.gz` dari halaman Releases, atau dari Artifacts di tab Actions.
 2. Ekstrak, lalu jalankan `./pasang.sh`. Tidak perlu sudo.
