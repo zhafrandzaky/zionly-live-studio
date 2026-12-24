@@ -3,6 +3,8 @@ use crate::platform;
 use crossbeam_channel::{Sender, TrySendError};
 use nnnoiseless::DenoiseState;
 use parking_lot::Mutex;
+use sonora::config::EchoCanceller;
+use sonora::{AudioProcessing, Config, StreamConfig};
 use std::collections::{HashMap, VecDeque};
 use std::io::Read;
 use std::sync::Arc;
@@ -120,12 +122,46 @@ pub struct Mixer {
     stop: AtomicBool,
 }
 
+/// Peredam gema untuk satu mikrofon.
+struct Echo {
+    apm: AudioProcessing,
+    /// Mikrofon ditahan sebentar supaya suara speaker selalu tiba lebih dulu daripada gemanya.
+    held: VecDeque<f32>,
+}
+
+impl Echo {
+    const HOLD: usize = BLOCK * 3;
+
+    fn new() -> Self {
+        let mono = StreamConfig::new(48_000, 1);
+        let config = Config { echo_canceller: Some(EchoCanceller::default()), ..Config::default() };
+        let apm = AudioProcessing::builder().config(config).capture_config(mono).render_config(mono).build();
+        Self { apm, held: VecDeque::from(vec![0.0; Self::HOLD]) }
+    }
+
+    fn run(&mut self, b: &mut [Stereo; BLOCK], speaker: &[Stereo; BLOCK]) {
+        let mono = |b: &[Stereo; BLOCK]| -> [f32; BLOCK] { std::array::from_fn(|i| (b[i][0] + b[i][1]) * 0.5) };
+        self.held.extend(mono(b));
+        let mic: Vec<f32> = self.held.drain(..BLOCK).collect();
+        let mut out = [0.0; BLOCK];
+        let heard = self.apm.process_render_f32(&[&mono(speaker)], &mut [&mut out]);
+        if let Err(e) = heard.and_then(|()| self.apm.process_capture_f32(&[&mic], &mut [&mut out])) {
+            log::error!("peredam gema: {e:?}");
+            out.copy_from_slice(&mic);
+        }
+        for (s, v) in b.iter_mut().zip(out) {
+            *s = [v; 2];
+        }
+    }
+}
+
 struct Channel {
     device: AudioDevice,
     buf: Arc<ChanBuf>,
     #[allow(dead_code)]
     handle: Box<dyn std::any::Any>,
     opened: Instant,
+    echo: Option<Box<Echo>>,
     denoise: Option<[Box<DenoiseState<'static>>; 2]>,
     delay: VecDeque<Stereo>,
 }
@@ -140,11 +176,16 @@ fn open(device: &AudioDevice) -> Channel {
             Box::new(())
         }
     };
-    Channel { device: device.clone(), buf, handle, opened: Instant::now(), denoise: None, delay: VecDeque::new() }
+    Channel { device: device.clone(), buf, handle, opened: Instant::now(), echo: None, denoise: None, delay: VecDeque::new() }
 }
 
-/// Mono, peredam bising, dan penundaan untuk satu blok.
-fn process(ch: &mut Channel, cfg: &AudioInput, b: &mut [Stereo; BLOCK]) {
+/// Peredam gema, mono, peredam bising, dan penundaan untuk satu blok. `speaker` adalah suara komputer pada saat yang sama.
+fn process(ch: &mut Channel, cfg: &AudioInput, b: &mut [Stereo; BLOCK], speaker: &[Stereo; BLOCK]) {
+    if cfg.no_echo {
+        ch.echo.get_or_insert_with(|| Box::new(Echo::new())).run(b, speaker);
+    } else {
+        ch.echo = None;
+    }
     if cfg.mono {
         for s in b.iter_mut() {
             *s = [(s[0] + s[1]) * 0.5; 2];
@@ -226,6 +267,8 @@ impl Mixer {
 
     fn run(&self) {
         let mut chans: HashMap<Id, Channel> = HashMap::new();
+        // Suara komputer untuk peredam gema, bila pengguna tidak memasukkannya ke mixer.
+        let mut speaker: Option<Channel> = None;
         let mut limiter = Limiter(1.0);
         let mut monitor: Option<platform::Headphones> = None;
         let mut monitor_retry = Instant::now();
@@ -251,7 +294,22 @@ impl Mixer {
             {
                 let cfg = self.config.lock();
                 chans.retain(|id, c| cfg.inputs.iter().any(|i| i.id == *id && i.device == c.device));
-                for i in &cfg.inputs {
+                let default = AudioDevice::Desktop("default".into());
+                let wants_speaker = cfg.inputs.iter().any(|i| i.no_echo);
+                let own = cfg.inputs.iter().find(|i| i.device == default).map(|i| i.id);
+                let mut heard = [[0.0; 2]; BLOCK];
+                if wants_speaker && own.is_none() {
+                    let ch = speaker.get_or_insert_with(|| open(&default));
+                    if ch.buf.ended() && ch.opened.elapsed() > Duration::from_secs(3) {
+                        *ch = open(&default);
+                    }
+                    ch.buf.pop(&mut heard);
+                } else {
+                    speaker = None;
+                }
+                // Suara komputer diambil lebih dulu, karena mikrofon membutuhkannya.
+                let (first, rest): (Vec<_>, Vec<_>) = cfg.inputs.iter().partition(|i| Some(i.id) == own);
+                for i in first.into_iter().chain(rest) {
                     let ch = chans.entry(i.id).or_insert_with(|| open(&i.device));
                     if ch.buf.ended() {
                         failed.push(i.id);
@@ -261,7 +319,10 @@ impl Mixer {
                     }
                     let mut b = [[0.0; 2]; BLOCK];
                     ch.buf.pop(&mut b);
-                    process(ch, i, &mut b);
+                    if Some(i.id) == own {
+                        heard = b;
+                    }
+                    process(ch, i, &mut b, &heard);
                     b.iter_mut().flatten().for_each(|s| *s *= i.volume);
                     levels.push((i.id, if i.muted { 0.0 } else { peak(&b) }));
                     if i.monitor {
@@ -381,6 +442,7 @@ mod tests {
             buf: Arc::default(),
             handle: Box::new(()),
             opened: Instant::now(),
+            echo: None,
             denoise: None,
             delay: VecDeque::new(),
         };
@@ -392,6 +454,7 @@ mod tests {
             muted: false,
             mono: false,
             denoise: false,
+            no_echo: false,
             delay_ms: 0,
             monitor: false,
         };
@@ -404,7 +467,7 @@ mod tests {
         i.delay_ms = 5;
         let mut b = [[0.0; 2]; BLOCK];
         b[0] = [1.0; 2];
-        process(&mut c, &i, &mut b);
+        process(&mut c, &i, &mut b, &[[0.0; 2]; BLOCK]);
         assert_eq!(b.iter().position(|s| s[0] == 1.0), Some(240));
     }
 
@@ -413,7 +476,7 @@ mod tests {
         let (mut c, mut i) = chan();
         i.mono = true;
         let mut b = [[1.0, 0.0]; BLOCK];
-        process(&mut c, &i, &mut b);
+        process(&mut c, &i, &mut b, &[[0.0; 2]; BLOCK]);
         assert_eq!(b[9], [0.5, 0.5]);
     }
 
@@ -431,13 +494,54 @@ mod tests {
             }
             let e = |b: &[Stereo]| b.iter().map(|s| s[0] * s[0]).sum::<f32>();
             let raw = e(&b);
-            process(&mut c, &i, &mut b);
+            process(&mut c, &i, &mut b, &[[0.0; 2]; BLOCK]);
             if n > 100 {
                 before += raw;
                 after += e(&b);
             }
         }
         assert!(after < before * 0.4, "{before} -> {after}");
+    }
+
+    #[test]
+    fn echo_goes_and_voice_stays() {
+        let (mut c, mut i) = chan();
+        i.no_echo = true;
+        let mut seed = 7u32;
+        let mut noise = move || {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            (seed >> 16) as f32 / 65536.0 - 0.5
+        };
+        // Speaker terdengar lagi di mikrofon 60 ms kemudian dengan kekuatan 40%.
+        let mut air = VecDeque::from(vec![0.0f32; 48 * 60]);
+        let power = |b: &[Stereo]| b.iter().map(|s| s[0] * s[0]).sum::<f32>();
+        let (mut echo, mut left, mut voice, mut kept) = (0.0, 0.0, 0.0, 0.0);
+        let mut smooth = 0.0;
+        for n in 0..1200 {
+            // Keras lemahnya berubah-ubah seperti musik.
+            let loud = if (n / 25) % 3 == 2 { 0.05 } else { 0.5 };
+            let speaker: [Stereo; BLOCK] = std::array::from_fn(|_| {
+                smooth += (noise() * loud - smooth) * 0.3;
+                [smooth; 2]
+            });
+            let talking = n >= 800;
+            let mut b = [[0.0; 2]; BLOCK];
+            for (k, (s, out)) in b.iter_mut().zip(&speaker).enumerate() {
+                air.push_back(out[0]);
+                let t = (n * BLOCK + k) as f32 / 48_000.0;
+                let v = if talking { (t * 220.0 * std::f32::consts::TAU).sin() * (0.6 + 0.4 * (t * 25.0).sin()) * 0.25 } else { 0.0 };
+                *s = [air.pop_front().unwrap() * 0.4 + v; 2];
+            }
+            let raw = power(&b);
+            process(&mut c, &i, &mut b, &speaker);
+            match n {
+                500..800 => (echo, left) = (echo + raw, left + power(&b)),
+                900.. => (voice, kept) = (voice + raw, kept + power(&b)),
+                _ => {}
+            }
+        }
+        assert!(left < echo * 0.01, "gema {echo} -> {left}");
+        assert!(kept > voice * 0.3, "suara {voice} -> {kept}");
     }
 
     #[test]

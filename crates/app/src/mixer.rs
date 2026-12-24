@@ -129,6 +129,7 @@ pub fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
                     muted: false,
                     mono: false,
                     denoise: false,
+                    no_echo: false,
                     delay_ms: 0,
                     monitor: false,
                 });

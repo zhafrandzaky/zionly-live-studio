@@ -610,6 +610,10 @@ fn audio(app: &mut App, ui: &mut Ui, p: &mut Project, id: Id) -> Next {
             .on_hover_text("Menyamakan suara dengan gambar kamera yang terlambat");
     });
     ui.checkbox(&mut a.denoise, "Redam bising latar");
+    if matches!(a.device, AudioDevice::Mic(_)) {
+        ui.checkbox(&mut a.no_echo, "Redam gema dari speaker")
+            .on_hover_text("Membuang suara komputer yang ikut tertangkap mikrofon. Tidak perlu bila memakai headphone.");
+    }
     ui.checkbox(&mut a.mono, "Jadikan mono");
     ui.checkbox(&mut a.monitor, "Dengarkan di headphone");
     note(ui, "Pakai headphone saat mendengarkan. Suara pantauan juga ikut tertangkap kanal Suara komputer.");

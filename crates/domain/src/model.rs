@@ -422,6 +422,9 @@ pub struct AudioInput {
     pub muted: bool,
     pub mono: bool,
     pub denoise: bool,
+    /// Membuang suara komputer yang ikut tertangkap mikrofon.
+    #[serde(default)]
+    pub no_echo: bool,
     pub delay_ms: u32,
     pub monitor: bool,
 }
@@ -584,6 +587,7 @@ impl Default for Project {
             muted: false,
             mono: false,
             denoise: false,
+            no_echo: false,
             delay_ms: 0,
             monitor: false,
         };

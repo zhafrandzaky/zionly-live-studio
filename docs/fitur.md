@@ -75,7 +75,7 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 | Peredam bising | Diuji | Tes otomatis | [4] |
 | Mono, tunda, pantauan headphone | Belum diuji | Perhitungannya ada di tes otomatis | [4] |
 | Efek suara sendiri | Diuji | Tes otomatis | [3] |
-| Peredam gema | Belum dibuat | Pakai headphone | [4] |
+| Peredam gema | Diuji | Tes otomatis dengan suara tiruan, belum dengan speaker dan mikrofon | [4] |
 
 ## Chat, gift, dan interaksi
 
@@ -105,10 +105,10 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 | 720p dan 1080p, 30 dan 60 fps | Diuji | 1080p30. 60 fps belum diukur | [4] |
 | Encoder prosesor x264 | Diuji | | |
 | Encoder NVIDIA, AMD, Intel, VA-API, Media Foundation | Belum diuji | Tidak ada GPU di mesin uji. Yang gagal otomatis dilewati | [4] |
-| HEVC | Belum dibuat | | [4] |
+| Rekaman HEVC | Diuji | Dengan x265. Siaran selalu H.264 | [4] |
 | Status CPU, memori, bitrate, frame hilang | Diuji | | [4] |
 | Pintasan global | Diuji | Di X11 saat jendela lain aktif. Di Wayland bergantung pada desktopnya | [4] |
-| Sorotan dan putar ulang | Belum dibuat | | [2] |
+| Putar ulang momen terakhir | Diuji | 30 detik sampai 5 menit, lewat tombol, pintasan, atau otomatis saat gift besar | [2] |
 
 ## Gambar gift
 

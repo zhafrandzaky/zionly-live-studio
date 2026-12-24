@@ -22,6 +22,7 @@ serde_json.workspace = true
 tempfile.workspace = true
 rten = { version = "0.28", default-features = false, features = ["onnx_format"] }
 rten-tensor = "0.28"
+sonora = { version = "0.3", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Tanpa fitur tokio: tokio menuntut runtime yang tidak dipakai di sini.
