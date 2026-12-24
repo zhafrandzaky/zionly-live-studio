@@ -259,7 +259,8 @@ fn interact(app: &mut App, ui: &mut Ui, p: &mut Project, resp: &egui::Response, 
     app.preview.guides.clear();
     if let Some(d) = app.preview.drag.take_if(|d| d.orient == o) {
         if let (Some(at), Some(i)) = (pointer, p.item_mut(d.id)) {
-            let (alt, shift) = ui.input(|i| (i.modifiers.alt, i.modifiers.shift));
+            // Banyak desktop Linux memakai Alt+tarik untuk memindah jendela, jadi Ctrl juga berlaku.
+            let (alt, shift) = ui.input(|i| (i.modifiers.alt || i.modifiers.command, i.modifiers.shift));
             let to = map.canvas(at);
             match d.grab {
                 Grab::Move => {

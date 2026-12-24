@@ -385,7 +385,7 @@ fn look(ui: &mut Ui, i: &mut Item) {
                 ui.add(Slider::new(&mut l.crop[n], 0.0..=max.max(0.0)).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)));
             });
         }
-        ui.label(RichText::new("Bisa juga dengan Alt sambil menarik sisi di pratinjau.").size(12.0).color(theme::MUTED));
+        ui.label(RichText::new("Bisa juga dengan menahan Ctrl atau Alt sambil menarik sisi di pratinjau.").size(12.0).color(theme::MUTED));
     });
     egui::CollapsingHeader::new("Filter warna").id_salt("warna").show(ui, |ui| {
         ui.horizontal_wrapped(|ui| {
