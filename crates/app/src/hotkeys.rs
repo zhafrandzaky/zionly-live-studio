@@ -7,10 +7,15 @@ pub enum Action {
     Scene(usize),
     MuteMics,
     Record,
+    Replay,
 }
 
-pub const HELP: &[(&str, &str)] =
-    &[("Ctrl+Alt+1 sampai 9", "Pindah ke adegan"), ("Ctrl+Alt+M", "Bisukan semua mikrofon"), ("Ctrl+Alt+R", "Mulai atau hentikan rekaman")];
+pub const HELP: &[(&str, &str)] = &[
+    ("Ctrl+Alt+1 sampai 9", "Pindah ke adegan"),
+    ("Ctrl+Alt+M", "Bisukan semua mikrofon"),
+    ("Ctrl+Alt+R", "Mulai atau hentikan rekaman"),
+    ("Ctrl+Alt+P", "Simpan putar ulang"),
+];
 
 const DIGITS: [Code; 9] =
     [Code::Digit1, Code::Digit2, Code::Digit3, Code::Digit4, Code::Digit5, Code::Digit6, Code::Digit7, Code::Digit8, Code::Digit9];
@@ -26,7 +31,7 @@ impl Hotkeys {
         let manager = GlobalHotKeyManager::new().map_err(|e| e.to_string())?;
         let scenes = DIGITS.into_iter().enumerate().map(|(n, c)| (c, Action::Scene(n)));
         let mut actions = vec![];
-        for (code, action) in scenes.chain([(Code::KeyM, Action::MuteMics), (Code::KeyR, Action::Record)]) {
+        for (code, action) in scenes.chain([(Code::KeyM, Action::MuteMics), (Code::KeyR, Action::Record), (Code::KeyP, Action::Replay)]) {
             let key = HotKey::new(Some(Modifiers::CONTROL | Modifiers::ALT), code);
             match manager.register(key) {
                 Ok(()) => actions.push((key.id(), action)),

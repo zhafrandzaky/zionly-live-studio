@@ -90,6 +90,23 @@ pub fn has_filter(name: &str) -> bool {
         .any(|w| w == name)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Codec {
+    #[default]
+    H264,
+    /// Berkas lebih kecil pada mutu yang sama, hanya untuk rekaman.
+    Hevc,
+}
+
+impl Codec {
+    pub fn name(self) -> &'static str {
+        match self {
+            Codec::H264 => "H.264",
+            Codec::Hevc => "HEVC",
+        }
+    }
+}
+
 pub struct Encoder {
     pub id: &'static str,
     pub name: &'static str,
@@ -133,6 +150,39 @@ const ENCODERS: &[Encoder] = &[
         args: &["-preset", "veryfast", "-tune", "zerolatency", "-profile:v", "high"],
     },
     Encoder { id: "libopenh264", name: "OpenH264 (prosesor)", pre: &[], filter: "format=yuv420p", args: &[] },
+    Encoder {
+        id: "hevc_nvenc",
+        name: "NVIDIA NVENC",
+        pre: &[],
+        filter: "format=nv12",
+        args: &["-preset", "p4", "-tune", "ll", "-rc", "cbr"],
+    },
+    Encoder { id: "hevc_amf", name: "AMD AMF", pre: &[], filter: "format=nv12", args: &["-usage", "lowlatency", "-rc", "cbr"] },
+    Encoder { id: "hevc_qsv", name: "Intel Quick Sync", pre: &[], filter: "format=nv12", args: &["-preset", "veryfast"] },
+    #[cfg(target_os = "linux")]
+    Encoder {
+        id: "hevc_vaapi",
+        name: "VA-API (GPU)",
+        pre: &["-vaapi_device", "/dev/dri/renderD128"],
+        filter: "format=nv12,hwupload",
+        args: &["-rc_mode", "CBR"],
+    },
+    #[cfg(windows)]
+    Encoder {
+        id: "hevc_mf",
+        name: "Media Foundation (GPU)",
+        pre: &[],
+        filter: "format=nv12",
+        args: &["-rate_control", "cbr", "-hw_encoding", "1"],
+    },
+    Encoder {
+        id: "libx265",
+        name: "x265 (prosesor)",
+        pre: &[],
+        filter: "format=yuv420p",
+        // x265 menulis catatannya sendiri ke stderr di luar kendali `-loglevel`.
+        args: &["-preset", "ultrafast", "-x265-params", "log-level=error"],
+    },
 ];
 
 /// Encoder yang benar-benar berhasil mengodekan gambar uji di komputer ini.
@@ -147,17 +197,25 @@ pub fn detect_encoders() {
     *WORKING.lock() = Some(found);
 }
 
-pub fn encoders() -> Option<Vec<&'static Encoder>> {
-    WORKING.lock().clone()
+impl Encoder {
+    pub fn codec(&self) -> Codec {
+        if self.id.starts_with("hevc") || self.id == "libx265" { Codec::Hevc } else { Codec::H264 }
+    }
 }
 
-pub fn pick_encoder(wanted: &str) -> Option<&'static Encoder> {
+/// Encoder yang berfungsi untuk satu format, atau `None` bila pemeriksaannya belum selesai.
+pub fn encoders(codec: Codec) -> Option<Vec<&'static Encoder>> {
+    Some(WORKING.lock().as_ref()?.iter().copied().filter(|e| e.codec() == codec).collect())
+}
+
+/// Mengikuti pilihan pengguna. Untuk HEVC, dipakai encoder dari perangkat yang sama dengan pilihan H.264-nya.
+pub fn pick_encoder(wanted: &str, codec: Codec) -> Option<&'static Encoder> {
     if WORKING.lock().is_none() {
         detect_encoders();
     }
-    let w = WORKING.lock();
-    let list = w.as_ref()?;
-    list.iter().find(|e| e.id == wanted).or(list.first()).copied()
+    let list = encoders(codec)?;
+    let device = ENCODERS.iter().find(|e| e.id == wanted).map(|e| e.name);
+    list.iter().find(|e| Some(e.name) == device).or(list.first()).copied()
 }
 
 fn try_encoder(e: &Encoder, src: &str, frames: u32) -> Option<f32> {
@@ -177,7 +235,7 @@ fn try_encoder(e: &Encoder, src: &str, frames: u32) -> Option<f32> {
 
 /// Kecepatan encoder (frame per detik) pada ukuran kanvas tertentu.
 pub fn benchmark(encoder: &str, w: usize, h: usize) -> Option<(&'static str, f32)> {
-    let e = pick_encoder(encoder)?;
+    let e = pick_encoder(encoder, Codec::H264)?;
     Some((e.name, try_encoder(e, &format!("testsrc2=s={w}x{h}:r=30"), 150)?))
 }
 
@@ -192,7 +250,8 @@ pub fn video_args(e: &Encoder, kbps: u32, fps: u32) -> Vec<String> {
     v.extend(["-b:v", &rate, "-maxrate", &rate, "-bufsize", &format!("{}k", kbps * 2)].map(String::from));
     v.extend(["-g", &(fps * 2).to_string(), "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"].map(String::from));
     // Sebagian encoder tidak mencatat ruang warna di dalam videonya, sehingga pemutar menebak dan merah menjadi pudar.
-    let tags = "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0";
-    v.extend(["-bsf:v", tags].map(String::from));
+    let filter = if e.codec() == Codec::Hevc { "hevc_metadata" } else { "h264_metadata" };
+    let tags = "colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0";
+    v.extend(["-bsf:v".into(), format!("{filter}={tags}")]);
     v
 }

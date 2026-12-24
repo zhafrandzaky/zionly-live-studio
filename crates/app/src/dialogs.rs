@@ -9,6 +9,7 @@ use eframe::egui::{self, ComboBox, DragValue, Rect, RichText, ScrollArea, Sense,
 use std::sync::Arc;
 use zionly_domain::live::FeedStatus;
 use zionly_domain::model::*;
+use zionly_media::ffmpeg::Codec;
 use zionly_media::output::rtmp_url;
 use zionly_media::widgets::group;
 use zionly_media::{ffmpeg, platform};
@@ -418,7 +419,7 @@ fn quality(ui: &mut Ui, p: &mut Project, busy: bool, t: &mut Testing) {
             }
         });
         row(ui, "Encoder", |ui| {
-            let list = ffmpeg::encoders();
+            let list = ffmpeg::encoders(Codec::H264);
             let name = |id: &str| list.iter().flatten().find(|e| e.id == id).map_or("Otomatis", |e| e.name);
             ComboBox::from_id_salt("encoder").selected_text(name(&s.encoder)).width(200.0).show_ui(ui, |ui| {
                 ui.selectable_value(&mut s.encoder, String::new(), "Otomatis");
@@ -488,6 +489,33 @@ fn settings(app: &mut App, ui: &mut Ui, p: &mut Project, t: &mut Testing) -> Nex
             }
             ui.add(egui::Label::new(s.record_dir.display().to_string()).truncate());
         });
+        row(ui, "Format", |ui| {
+            for (v, n) in [(false, "H.264"), (true, "HEVC")] {
+                ui.add_enabled_ui(!busy, |ui| ui.selectable_value(&mut s.record_hevc, v, n));
+            }
+        });
+        if s.record_hevc && ffmpeg::encoders(Codec::Hevc).is_some_and(|e| e.is_empty()) {
+            ui.label(RichText::new("Komputer ini tidak punya encoder HEVC yang berfungsi.").size(12.0).color(theme::LIVE));
+        } else if s.record_hevc {
+            note(ui, "Berkas lebih kecil, tetapi lebih berat bila tanpa GPU. Siaran tetap memakai H.264.");
+        }
+        row(ui, "Putar ulang", |ui| {
+            for (v, n) in [(0, "Mati"), (30, "30 dtk"), (60, "1 mnt"), (120, "2 mnt"), (300, "5 mnt")] {
+                ui.selectable_value(&mut s.replay_secs, v, n);
+            }
+        });
+        if s.replay_secs > 0 {
+            row(ui, "Simpan otomatis", |ui| {
+                let mut on = s.replay_gift > 0;
+                if ui.checkbox(&mut on, "saat gift mulai").changed() {
+                    s.replay_gift = if on { 100 } else { 0 };
+                }
+                if on {
+                    ui.add(egui::DragValue::new(&mut s.replay_gift).range(1..=50000).suffix(" koin"));
+                }
+            });
+            note(ui, "Momen terakhir disimpan terus-menerus di folder sementara, jadi prosesor bekerja seperti saat merekam.");
+        }
         part(ui, "Pindah adegan");
         row(ui, "Transisi", |ui| {
             for (v, n) in [(Transition::Cut, "Langsung"), (Transition::Fade, "Memudar"), (Transition::Slide, "Bergeser")] {

@@ -4,7 +4,9 @@ use std::time::{Duration, Instant};
 use zionly_domain::live::Totals;
 use zionly_domain::model::{Orientation, Project};
 use zionly_media::engine::Engine;
+use zionly_media::ffmpeg::Codec;
 use zionly_media::output::{Config, Output, State, Stats, Target};
+use zionly_media::replay::Replay;
 
 pub struct Summary {
     pub duration: Duration,
@@ -21,16 +23,30 @@ pub struct Broadcast {
     streams: Vec<Output>,
     recordings: Vec<Output>,
     live: bool,
+    /// Penyimpan putar ulang dan pengaturan saat ia dimulai.
+    replay: Option<(ReplayKey, Replay)>,
+    /// Sebab putar ulang berhenti sendiri, supaya tidak dinyalakan berulang-ulang.
+    replay_failed: Option<ReplayKey>,
 }
 
-fn config(p: &Project, orientation: Orientation) -> Config {
+/// Semua yang menuntut penyimpanan dimulai lagi bila berubah.
+type ReplayKey = (Orientation, (usize, usize), u32, u32, u32, String, u32);
+
+fn replay_key(p: &Project) -> ReplayKey {
+    let s = &p.settings;
+    let o = p.orientation;
+    (o, p.canvas_px(o), s.fps, s.video_kbps, s.audio_kbps, s.encoder.clone(), s.replay_secs)
+}
+
+fn config(p: &Project, orientation: Orientation, codec: Codec) -> Config {
     let (w, h) = p.canvas_px(orientation);
     let s = &p.settings;
-    Config { w, h, orientation, fps: s.fps, video_kbps: s.video_kbps, audio_kbps: s.audio_kbps, encoder: s.encoder.clone() }
+    Config { w, h, orientation, fps: s.fps, video_kbps: s.video_kbps, audio_kbps: s.audio_kbps, encoder: s.encoder.clone(), codec }
 }
 
 fn start(e: &Engine, p: &Project, o: Orientation, target: Target) -> Output {
-    Output::start(target, config(p, o), e.sinks.clone(), e.mixer.clone())
+    let codec = if p.settings.record_hevc && matches!(target, Target::File(_)) { Codec::Hevc } else { Codec::H264 };
+    Output::start(target, config(p, o, codec), e.sinks.clone(), e.mixer.clone())
 }
 
 fn failure(s: &Stats) -> Option<String> {
@@ -67,6 +83,42 @@ impl Broadcast {
 
     pub fn stop_recording(&self) {
         self.recordings.iter().for_each(Output::stop);
+    }
+
+    /// Menyalakan, mematikan, atau memulai ulang penyimpan putar ulang sesuai pengaturan. Mengembalikan pesan bila gagal.
+    pub fn sync_replay(&mut self, e: &Engine, p: &Project) -> Option<String> {
+        if p.settings.replay_secs == 0 {
+            (self.replay, self.replay_failed) = (None, None);
+            return None;
+        }
+        let key = replay_key(p);
+        if self.replay_failed.as_ref() == Some(&key) {
+            return None;
+        }
+        let error = match &self.replay {
+            Some((k, r)) if *k == key => match r.state() {
+                State::Failed(e) => e,
+                State::Ended => "berhenti sendiri".into(),
+                _ => return None,
+            },
+            _ => {
+                self.replay = None;
+                match Replay::start(config(p, p.orientation, Codec::H264), p.settings.replay_secs, e.sinks.clone(), e.mixer.clone()) {
+                    Ok(r) => {
+                        self.replay = Some((key, r));
+                        return None;
+                    }
+                    Err(e) => format!("{e:#}"),
+                }
+            }
+        };
+        self.replay = None;
+        self.replay_failed = Some(key);
+        Some(error)
+    }
+
+    pub fn replay(&self) -> Option<&Replay> {
+        self.replay.as_ref().map(|(_, r)| r)
     }
 
     pub fn on_air(&self) -> bool {

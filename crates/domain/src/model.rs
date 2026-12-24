@@ -511,6 +511,12 @@ pub struct Settings {
     pub encoder: String,
     pub record_dir: PathBuf,
     pub record_while_live: bool,
+    /// Rekaman memakai HEVC. Siaran selalu H.264 karena itu yang diterima TikTok.
+    pub record_hevc: bool,
+    /// Panjang putar ulang dalam detik, atau 0 bila mati.
+    pub replay_secs: u32,
+    /// Simpan putar ulang otomatis saat ada gift dengan nilai koin sebesar ini, atau 0 bila mati.
+    pub replay_gift: u32,
     /// Mode dual: kanvas potret dan lanskap aktif bersamaan, masing-masing dengan tata letaknya.
     pub dual: bool,
     pub transition: Transition,
@@ -535,6 +541,9 @@ impl Default for Settings {
             encoder: String::new(),
             record_dir: dirs::video_dir().or_else(dirs::home_dir).unwrap_or_default().join("Zionly"),
             record_while_live: false,
+            record_hevc: false,
+            replay_secs: 0,
+            replay_gift: 0,
             dual: false,
             transition: Transition::Fade,
             transition_ms: 300,

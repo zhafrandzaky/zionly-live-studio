@@ -8,8 +8,9 @@ use crate::{dialogs, live_panel, mixer, preview, props, sidebar, theme};
 use eframe::egui::{self, Align, Color32, Key, Layout, Modifiers, Panel, RichText, Ui};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Duration, Instant};
-use zionly_domain::live::FeedStatus;
+use zionly_domain::live::{FeedStatus, LiveEvent};
 use zionly_domain::model::*;
 use zionly_media::engine::Engine;
 use zionly_media::output::State;
@@ -32,6 +33,8 @@ pub struct Devices {
     pub audio: Vec<(AudioDevice, String)>,
 }
 
+type ReplayResult = Result<PathBuf, String>;
+
 pub struct App {
     pub engine: Arc<Engine>,
     pub path: PathBuf,
@@ -53,6 +56,10 @@ pub struct App {
     /// Sambungkan chat begitu siaran benar-benar berjalan.
     pub chat_after_live: bool,
     pub filter: live_panel::Filter,
+    /// Putar ulang yang selesai disimpan.
+    replays: (Sender<ReplayResult>, Receiver<ReplayResult>),
+    /// Kejadian terakhir yang sudah diperiksa untuk putar ulang otomatis.
+    seen_event: u64,
     /// Letak jendela chat mengambang selama aplikasi terbuka.
     pub float_at: Option<egui::Pos2>,
     /// Nama gift yang diketik di menu kejadian uji.
@@ -153,6 +160,8 @@ impl App {
             usage: Usage::default(),
             chat_after_live: false,
             filter: Default::default(),
+            replays: std::sync::mpsc::channel(),
+            seen_event: 0,
             float_at: None,
             test_gift: "Rose".into(),
             toasts: vec![],
@@ -249,6 +258,35 @@ impl App {
         }
     }
 
+    /// Menyimpan beberapa detik terakhir. Hasilnya diberitahukan lewat pesan.
+    pub fn save_replay(&mut self, p: &Project) {
+        let Some(r) = self.cast.replay() else {
+            return self.toast("Putar ulang belum aktif. Nyalakan di Pengaturan, bagian Rekaman.", theme::ACCENT);
+        };
+        let save = r.saver();
+        let file = p.settings.record_dir.join(format!("Zionly {} putar ulang.mp4", zionly_media::file_stamp()));
+        let tx = self.replays.0.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(save(&file).map(|()| file).map_err(|e| format!("{e:#}")));
+        });
+    }
+
+    /// Gift besar menyimpan momennya sendiri.
+    fn catch_moments(&mut self, p: &Project) {
+        let (newest, big) = {
+            let f = self.engine.feed.lock();
+            let least = p.settings.replay_gift as u64;
+            let big = f.rows.iter().rev().take_while(|r| r.seq > self.seen_event).any(|r| {
+                matches!(&r.event, LiveEvent::Gift { count, diamonds_each, finished: true, .. } if *count as u64 * *diamonds_each as u64 >= least)
+            });
+            (f.rows.back().map_or(0, |r| r.seq), big && least > 0)
+        };
+        self.seen_event = newest;
+        if big && self.cast.replay().is_some() {
+            self.save_replay(p);
+        }
+    }
+
     fn act(&mut self, p: &mut Project, a: Action) {
         match a {
             Action::Scene(i) => {
@@ -262,6 +300,7 @@ impl App {
                 p.audio.iter_mut().filter(mics).for_each(|a| a.muted = any_open);
             }
             Action::Record => self.toggle_record(p),
+            Action::Replay => self.save_replay(p),
         }
     }
 
@@ -405,9 +444,23 @@ impl App {
             if icons::wide(ui, icon, text, None, w).clicked() {
                 self.toggle_record(p);
             }
-            if icons::wide(ui, Icon::Wave, "Efek suara", None, w).clicked() {
-                self.dialog = Some(Dialog::Sounds);
+            let sounds = |app: &mut Self| app.dialog = Some(Dialog::Sounds);
+            if p.settings.replay_secs == 0 {
+                if icons::wide(ui, Icon::Wave, "Efek suara", None, w).clicked() {
+                    sounds(self);
+                }
+                return;
             }
+            let half = (w - ui.spacing().item_spacing.x) / 2.0;
+            ui.horizontal(|ui| {
+                let tip = format!("Simpan {} detik terakhir (Ctrl+Alt+P)", p.settings.replay_secs);
+                if icons::wide(ui, Icon::Replay, "Ulang", None, half).on_hover_text(tip).clicked() {
+                    self.save_replay(p);
+                }
+                if icons::wide(ui, Icon::Wave, "Efek", None, half).on_hover_text("Efek suara").clicked() {
+                    sounds(self);
+                }
+            });
         });
     }
 
@@ -497,6 +550,19 @@ impl App {
         let totals = self.engine.feed.lock().totals;
         if let Some(s) = self.cast.poll(totals) {
             self.dialog = Some(Dialog::Summary(s));
+        }
+        let p = self.engine.project.lock().clone();
+        if ffmpeg::available()
+            && let Some(e) = self.cast.sync_replay(&self.engine, &p)
+        {
+            self.toast(format!("Putar ulang berhenti: {e}"), theme::LIVE);
+        }
+        self.catch_moments(&p);
+        while let Ok(r) = self.replays.1.try_recv() {
+            match r {
+                Ok(f) => self.toast(format!("Putar ulang tersimpan di {}", f.display()), theme::OK),
+                Err(e) => self.toast(format!("Putar ulang gagal disimpan: {e}"), theme::LIVE),
+            }
         }
         for r in self.cast.finished_recordings() {
             match r {

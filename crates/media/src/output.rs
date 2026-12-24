@@ -1,7 +1,8 @@
 //! Rekaman dan siaran. Setiap keluaran punya proses FFmpeg sendiri dan bisa menyambung ulang.
 use crate::audio::{AudioMsg, Mixer};
 use crate::engine::{VideoMsg, VideoSinks};
-use crate::ffmpeg;
+use crate::ffmpeg::{self, Codec};
+use crate::replay;
 use crate::sources::{Proc, accept};
 use anyhow::{Context, Result};
 use parking_lot::Mutex;
@@ -12,6 +13,7 @@ use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
+use tempfile::TempDir;
 use zionly_domain::model::Orientation;
 
 #[derive(Clone, PartialEq, Debug)]
@@ -34,8 +36,16 @@ pub struct Stats {
 }
 
 pub enum Target {
-    Rtmp { server: String, key: String },
+    Rtmp {
+        server: String,
+        key: String,
+    },
     File(PathBuf),
+    /// Potongan bergilir untuk putar ulang.
+    Pieces {
+        dir: Arc<TempDir>,
+        seconds: u32,
+    },
 }
 
 pub struct Config {
@@ -46,6 +56,7 @@ pub struct Config {
     pub video_kbps: u32,
     pub audio_kbps: u32,
     pub encoder: String,
+    pub codec: Codec,
 }
 
 pub struct Output {
@@ -114,18 +125,20 @@ fn supervise(target: &Target, cfg: &Config, video: &VideoSinks, mixer: &Mixer, s
         Target::File(path) => {
             std::fs::create_dir_all(path.parent().context("folder rekaman")?).context("Folder rekaman tidak bisa dibuat")?;
             let part = path.with_extension("rekam.mp4");
-            let r = run_once(&part.to_string_lossy(), None, cfg, video, mixer, st, stop);
+            let r = run_once(&file_args(&part, cfg.codec), None, cfg, video, mixer, st, stop);
             // Berkas kerja sudah bisa diputar sendiri; penataan ulang hanya mempercepat pembukaan.
             finalize(&part, path)?;
             r
         }
+        Target::Pieces { dir, seconds } => run_once(&replay::args(dir.path(), *seconds), None, cfg, video, mixer, st, stop),
         Target::Rtmp { server, key } => {
             let url = rtmp_url(server, key).map_err(anyhow::Error::msg)?;
+            let out = ["-f", "flv", "-flvflags", "no_duration_filesize", "-rw_timeout", "10000000", &url].map(String::from);
             let mut attempt = 0;
             loop {
                 let started = Instant::now();
                 let was_live = st.lock().since;
-                let r = run_once(&url, Some(key.trim()), cfg, video, mixer, st, stop);
+                let r = run_once(&out, Some(key.trim()), cfg, video, mixer, st, stop);
                 if stop.load(Ordering::Relaxed) {
                     return Ok(());
                 }
@@ -153,6 +166,16 @@ fn supervise(target: &Target, cfg: &Config, video: &VideoSinks, mixer: &Mixer, s
     }
 }
 
+fn file_args(path: &Path, codec: Codec) -> Vec<String> {
+    let mut v: Vec<String> = ["-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "-y"].map(String::from).into();
+    if codec == Codec::Hevc {
+        // Tanpa tanda ini pemutar milik Apple menolak membukanya.
+        v.extend(["-tag:v", "hvc1"].map(String::from));
+    }
+    v.push(path.to_string_lossy().into_owned());
+    v
+}
+
 fn finalize(part: &Path, path: &Path) -> Result<()> {
     if !part.is_file() {
         return Ok(());
@@ -176,7 +199,7 @@ fn finalize(part: &Path, path: &Path) -> Result<()> {
 }
 
 fn run_once(
-    out: &str,
+    out: &[String],
     secret: Option<&str>,
     cfg: &Config,
     video: &VideoSinks,
@@ -184,7 +207,8 @@ fn run_once(
     st: &Mutex<Stats>,
     stop: &AtomicBool,
 ) -> Result<()> {
-    let enc = ffmpeg::pick_encoder(&cfg.encoder).context("Tidak ada encoder H.264 yang berfungsi di komputer ini")?;
+    let enc = ffmpeg::pick_encoder(&cfg.encoder, cfg.codec)
+        .with_context(|| format!("Tidak ada encoder {} yang berfungsi di komputer ini", cfg.codec.name()))?;
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let audio_url = format!("tcp://{}", listener.local_addr()?);
     let mut c = ffmpeg::ffmpeg();
@@ -195,11 +219,7 @@ fn run_once(
     c.args(["-f", "s16le", "-ar", "48000", "-ac", "2", "-i", &audio_url]);
     c.args(["-map", "0:v", "-map", "1:a"]).args(ffmpeg::video_args(enc, cfg.video_kbps, cfg.fps));
     c.args(["-c:a", "aac", "-b:a", &format!("{}k", cfg.audio_kbps)]);
-    if secret.is_some() {
-        c.args(["-f", "flv", "-flvflags", "no_duration_filesize", "-rw_timeout", "10000000", out]);
-    } else {
-        c.args(["-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "-y", out]);
-    }
+    c.args(out);
     let mut child =
         c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().context("FFmpeg tidak bisa dijalankan")?;
     let mut stdin = child.stdin.take().context("stdin")?;

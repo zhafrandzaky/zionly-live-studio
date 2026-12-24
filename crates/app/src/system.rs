@@ -61,7 +61,16 @@ fn record_check() -> anyhow::Result<()> {
     let engine = Engine::start(Project::default());
     let project = engine.project.lock().clone();
     let (w, h) = project.canvas_px(Orientation::Portrait);
-    let cfg = Config { w, h, orientation: Orientation::Portrait, fps: 30, video_kbps: 2500, audio_kbps: 128, encoder: String::new() };
+    let cfg = Config {
+        w,
+        h,
+        orientation: Orientation::Portrait,
+        fps: 30,
+        video_kbps: 2500,
+        audio_kbps: 128,
+        encoder: String::new(),
+        codec: Default::default(),
+    };
     let out = Output::start(Target::File(path.clone()), cfg, engine.sinks.clone(), engine.mixer.clone());
     let wait = |secs, done: fn(&State) -> bool| {
         let end = Instant::now() + Duration::from_secs(secs);
@@ -100,7 +109,7 @@ pub fn report(wayland: bool) -> String {
         Some(v) => {
             line("FFmpeg", v);
             ffmpeg::detect_encoders();
-            let list: Vec<_> = ffmpeg::encoders().unwrap_or_default().iter().map(|e| e.name).collect();
+            let list: Vec<_> = ffmpeg::encoders(Default::default()).unwrap_or_default().iter().map(|e| e.name).collect();
             line("Encoder H.264", if list.is_empty() { "tidak ada yang berfungsi".into() } else { list.join(", ") });
             line("Uji rekam", record_check().map_or_else(|e| format!("GAGAL: {e:#}"), |()| "berhasil".into()));
         }

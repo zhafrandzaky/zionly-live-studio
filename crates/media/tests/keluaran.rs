@@ -5,7 +5,9 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 use zionly_domain::model::{Item, Kind, Orientation, Project};
 use zionly_media::engine::Engine;
+use zionly_media::ffmpeg::Codec;
 use zionly_media::output::{Config, Output, State, Target};
+use zionly_media::replay::Replay;
 use zionly_media::{audio, ffmpeg};
 
 fn project() -> Project {
@@ -24,7 +26,7 @@ fn project() -> Project {
 
 fn config(p: &Project, orientation: Orientation) -> Config {
     let (w, h) = p.canvas_px(orientation);
-    Config { w, h, orientation, fps: 30, video_kbps: 1500, audio_kbps: 128, encoder: String::new() }
+    Config { w, h, orientation, fps: 30, video_kbps: 1500, audio_kbps: 128, encoder: String::new(), codec: Default::default() }
 }
 
 fn wait(o: &Output, secs: u64, ok: impl Fn(&State) -> bool) -> State {
@@ -102,6 +104,50 @@ fn records_both_orientations_in_sync() {
     }
     let c = corner(&outs[0].1);
     assert!(c[0] > 235 && c[1] < 25 && c[2] < 25, "{c:?}");
+    e.shutdown();
+}
+
+#[test]
+fn replay_keeps_only_the_last_seconds() {
+    assert!(ffmpeg::locate("").is_some(), "uji ini butuh ffmpeg");
+    let dir = tempfile::tempdir().unwrap();
+    let e = Engine::start(project());
+    e.mixer.play(tone(), 1.0);
+    let p = e.project.lock().clone();
+    let r = Replay::start(config(&p, Orientation::Portrait), 4, e.sinks.clone(), e.mixer.clone()).unwrap();
+    std::thread::sleep(Duration::from_secs(9));
+    let f = dir.path().join("ulang.mp4");
+    r.saver()(&f).unwrap();
+    let secs = |s| probe(&f, s, "duration")[0].parse::<f32>().unwrap();
+    let (v, a) = (secs("v"), secs("a"));
+    assert!((3.5..4.6).contains(&v) && (v - a).abs() < 0.2, "video {v} audio {a}");
+    let c = corner(&f);
+    assert!(c[0] > 235 && c[1] < 25 && c[2] < 25, "{c:?}");
+    e.shutdown();
+}
+
+#[test]
+fn records_hevc_where_the_encoder_exists() {
+    assert!(ffmpeg::locate("").is_some(), "uji ini butuh ffmpeg");
+    ffmpeg::detect_encoders();
+    let dir = tempfile::tempdir().unwrap();
+    let e = Engine::start(project());
+    let p = e.project.lock().clone();
+    let path = dir.path().join("hevc.mp4");
+    let cfg = Config { codec: Codec::Hevc, ..config(&p, Orientation::Portrait) };
+    let o = Output::start(Target::File(path.clone()), cfg, e.sinks.clone(), e.mixer.clone());
+    if ffmpeg::encoders(Codec::Hevc).unwrap().is_empty() {
+        let s = wait(&o, 15, |s| matches!(s, State::Failed(_)));
+        assert!(matches!(&s, State::Failed(m) if m.contains("HEVC")), "{s:?}");
+    } else {
+        assert_eq!(wait(&o, 20, |s| *s == State::Running), State::Running);
+        std::thread::sleep(Duration::from_secs(2));
+        o.stop();
+        assert_eq!(wait(&o, 20, |s| matches!(s, State::Ended | State::Failed(_))), State::Ended);
+        assert_eq!(probe(&path, "v", "codec_name,codec_tag_string,color_space"), ["hevc", "hvc1", "bt709"]);
+        let c = corner(&path);
+        assert!(c[0] > 230 && c[1] < 28 && c[2] < 28, "{c:?}");
+    }
     e.shutdown();
 }
 

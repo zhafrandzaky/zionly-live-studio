@@ -9,6 +9,7 @@ mod gift_motifs;
 pub mod gifts;
 pub mod output;
 pub mod platform;
+pub mod replay;
 pub mod sources;
 pub mod text;
 mod web;
