@@ -313,8 +313,7 @@ impl App {
     fn top_bar(&mut self, ui: &mut Ui, p: &mut Project) {
         ui.horizontal_centered(|ui| {
             icons::logo(ui, 24.0);
-            ui.label(RichText::new("Zionly").font(theme::bold(17.0)));
-            ui.add_space(14.0);
+            ui.add_space(10.0);
             let busy = self.cast.busy();
             ui.add_enabled_ui(!busy, |ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;

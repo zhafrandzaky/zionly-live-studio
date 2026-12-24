@@ -423,6 +423,31 @@ fn look(ui: &mut Ui, i: &mut Item) {
             ui.add(Slider::new(&mut l.sharpness, 0.0..=1.0));
         });
     });
+    egui::CollapsingHeader::new("Latar kamera").id_salt("latar").show(ui, |ui| {
+        let now = l.backdrop.map(|b| b.mode);
+        ui.horizontal(|ui| {
+            for (mode, name) in [(None, "Asli"), (Some(BackdropMode::Blur), "Buram"), (Some(BackdropMode::Remove), "Hapus")] {
+                if ui.selectable_label(now == mode, name).clicked() {
+                    l.backdrop = mode.map(|mode| Backdrop { mode, ..l.backdrop.unwrap_or_default() });
+                }
+            }
+        });
+        if let Some(b) = &mut l.backdrop {
+            if b.mode == BackdropMode::Blur {
+                row(ui, "Kekuatan", |ui| {
+                    ui.add(Slider::new(&mut b.blur, 0.0..=1.0));
+                });
+            }
+            row(ui, "Tepi", |ui| {
+                ui.add(Slider::new(&mut b.edge, -1.0..=1.0)).on_hover_text("Kiri melebar, kanan menyempit");
+            });
+            ui.label(
+                RichText::new("Mengenali orang di gambar tanpa green screen. Pemakaian prosesor bertambah selama aktif.")
+                    .size(12.0)
+                    .color(theme::MUTED),
+            );
+        }
+    });
     egui::CollapsingHeader::new("Hapus latar warna (green screen)").id_salt("kunci").show(ui, |ui| {
         let mut on = l.chroma.is_some();
         if ui.checkbox(&mut on, "Aktif").changed() {

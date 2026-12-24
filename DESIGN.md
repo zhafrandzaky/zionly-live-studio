@@ -6,6 +6,7 @@ Zionly dipakai sambil bermain atau berbicara ke penonton, sering di ruangan gela
 
 - **Meja kendali, bukan dasbor.** Pratinjau di tengah, adegan dan sumber di kiri, mixer dan tombol siaran di bawah, chat atau properti di kanan.
 - **Lampu tally.** Warna koral hanya berarti LIVE, berhenti, atau kesalahan. Titik koral di logo adalah lampu yang sama.
+- **Logo tanpa nama.** Bilah atas hanya memuat logo, karena nama lengkap sudah ada di judul jendela. Nama dan versinya muncul saat kursor di atas logo dan di Pengaturan.
 - **Amber untuk pilihan.** Yang sedang dipilih atau aktif berwarna amber. Jangan memakai amber untuk hiasan.
 
 ## Warna

@@ -64,7 +64,7 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 | --- | --- | --- | --- |
 | Kecerahan, kontras, saturasi, rona, suhu warna, ketajaman, filter siap pakai | Diuji | Tes otomatis | [3] |
 | Green screen | Diuji | Tes otomatis | [3] |
-| Hapus latar tanpa green screen | Belum dibuat | Butuh model segmentasi yang ringan | [3] |
+| Hapus atau buramkan latar tanpa green screen | Diuji | Tes otomatis dengan foto, belum dengan kamera. Sekitar 18 ms per gambar 1080p | [3] |
 | Efek wajah, masker, avatar | Belum dibuat | | [3] |
 
 ## Audio

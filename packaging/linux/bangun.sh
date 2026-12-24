@@ -21,6 +21,7 @@ cp "${CARGO_TARGET_DIR:-target}/$target/release/zionly-live-studio" packaging/li
     packaging/linux/id.zionly.LiveStudio.desktop README.md "$folder/"
 cp assets/brand/icon.svg "$folder/id.zionly.LiveStudio.svg"
 cp assets/PlusJakartaSans-OFL.txt "$folder/LISENSI-HURUF.txt"
+cp assets/model/LISENSI.txt "$folder/LISENSI-MODEL.txt"
 tar -C dist -czf "dist/$nama.tar.gz" "$nama"
 rm -rf "$folder"
 echo "dist/$nama.tar.gz"

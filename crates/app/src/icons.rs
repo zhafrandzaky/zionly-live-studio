@@ -122,7 +122,9 @@ pub fn wide(ui: &mut Ui, icon: Icon, text: &str, fill: Option<(Color32, Color32)
 }
 
 pub fn logo(ui: &mut Ui, size: f32) {
-    let (r, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
+    let (r, resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, "Zionly Live Studio"));
+    resp.on_hover_text(concat!("Zionly Live Studio ", env!("CARGO_PKG_VERSION")));
     let r = r.expand(size * 0.14);
     let px = pixels(ui, r.width());
     if let Some(t) = texture(ui.ctx(), format!("logo {px}"), || gifts::render_svg(include_bytes!("../../../assets/brand/mark.svg"), px)) {

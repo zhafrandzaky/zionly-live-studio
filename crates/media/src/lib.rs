@@ -1,5 +1,6 @@
 //! Mesin gambar dan suara: tangkapan, penggabung, mixer, rekaman, dan siaran.
 pub mod audio;
+pub mod backdrop;
 pub mod compose;
 pub mod engine;
 pub mod ffmpeg;

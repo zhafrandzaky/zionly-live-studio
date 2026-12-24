@@ -1,7 +1,8 @@
 //! Penggabung gambar di CPU: filter per sumber, transformasi, dan alpha blending.
+use crate::backdrop::{Haze, Matte};
 use crate::frame::{Frame, pixel};
 use rayon::prelude::*;
-use zionly_domain::model::{Look, Pose};
+use zionly_domain::model::{BackdropMode, Look, Pose};
 
 /// Satu sumber yang siap digambar. `frame` sudah premultiplied (lihat [`prepare`]).
 pub struct Layer<'a> {
@@ -16,18 +17,32 @@ pub fn halvings(src: f32, dst: f32) -> u32 {
 }
 
 pub fn needs_prepare(f: &Frame, look: &Look, halvings: u32) -> bool {
-    halvings > 0 || !f.opaque || look.chroma.is_some() || look.has_tone() || look.sharpness > 0.0
+    halvings > 0 || !f.opaque || look.chroma.is_some() || look.backdrop.is_some() || look.has_tone() || look.sharpness > 0.0
 }
 
-/// Menerapkan warna dan chroma key, lalu mengubah ke premultiplied dan mengecilkan.
-pub fn prepare(f: &Frame, look: &Look, halvings: u32) -> Frame {
+/// Menerapkan warna, chroma key, dan pemisahan latar, lalu mengubah ke premultiplied dan mengecilkan.
+pub fn prepare(f: &Frame, look: &Look, halvings: u32, matte: Option<&Matte>) -> Frame {
     let mut data = f.data.clone();
     let tone = look.has_tone().then(|| Tone::new(look));
     let chroma = look.chroma.map(|c| {
         let [r, g, b] = c.color.map(|v| v as f32 / 255.0);
         (c, chroma_of(r, g, b))
     });
-    data.par_chunks_mut(f.w.max(1) * 4).for_each(|row| {
+    let cut = look.backdrop.zip(matte);
+    let haze = cut.filter(|(b, _)| b.mode == BackdropMode::Blur).map(|(b, m)| Haze::new(f, m, b.blur));
+    data.par_chunks_mut(f.w.max(1) * 4).enumerate().for_each_init(Default::default, |(alpha, back), (y, row)| {
+        if let Some((b, m)) = cut {
+            m.row(y, f.h, row, b.edge, alpha);
+            if let Some(haze) = &haze {
+                haze.row(y, f.w, f.h, back);
+            }
+            for (x, (px, a)) in row.as_chunks_mut::<4>().0.iter_mut().zip(alpha.iter()).enumerate() {
+                match back.get(x) {
+                    Some(b) => (0..3).for_each(|c| px[c] = (b[c] * 255.0 * (1.0 - a) + px[c] as f32 * a + 0.5) as u8),
+                    None => px[3] = (px[3] as f32 * a + 0.5) as u8,
+                }
+            }
+        }
         for px in row.as_chunks_mut::<4>().0 {
             let mut a = px[3] as f32 / 255.0;
             if tone.is_some() || chroma.is_some() {
@@ -435,7 +450,7 @@ mod tests {
     #[test]
     fn chroma_removes_green_keeps_skin() {
         let f = Frame::new(2, 1, vec![0, 200, 60, 255, 224, 172, 140, 255]);
-        let out = prepare(&f, &Look { chroma: Some(Default::default()), ..Look::default() }, 0);
+        let out = prepare(&f, &Look { chroma: Some(Default::default()), ..Look::default() }, 0, None);
         assert_eq!(out.data[3], 0);
         assert_eq!(out.data[7], 255);
         assert_eq!(out.data[4], 224);
@@ -444,10 +459,10 @@ mod tests {
     #[test]
     fn tone_keeps_gray_and_turns_red_to_green() {
         let f = Frame::new(2, 1, vec![128, 128, 128, 255, 255, 0, 0, 255]);
-        let out = prepare(&f, &Look { hue: 120.0, ..Look::default() }, 0);
+        let out = prepare(&f, &Look { hue: 120.0, ..Look::default() }, 0, None);
         assert!(out.data[..3].iter().all(|v| v.abs_diff(128) <= 1), "{:?}", out.data);
         assert_eq!(pixel(&out.data, 4), [0, 255, 0, 255]);
-        let warm = prepare(&f, &Look { warmth: 1.0, ..Look::default() }, 0);
+        let warm = prepare(&f, &Look { warmth: 1.0, ..Look::default() }, 0, None);
         assert!(warm.data[0] > 150 && warm.data[2] < 105);
     }
 

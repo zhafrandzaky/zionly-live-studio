@@ -1,5 +1,6 @@
 //! Detak utama: menggambar adegan aktif sekian kali per detik lalu membagikan hasilnya.
 use crate::audio::{Media, MixConfig, Mixer, load_sound};
+use crate::backdrop::{Cutout, Matte};
 use crate::compose::{Layer, compose, crossfade, halvings, needs_prepare, prepare, slide};
 use crate::frame::{Frame, Pool, halve};
 use crate::sources::Sources;
@@ -11,7 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 use zionly_domain::live::{Feed, LiveEvent};
-use zionly_domain::model::{Chroma, Id, Item, Kind, Look, Orientation, Pose, Project, Scene, Transition};
+use zionly_domain::model::{Backdrop, Chroma, Id, Item, Kind, Look, Orientation, Pose, Project, Scene, Transition};
 
 pub struct VideoMsg {
     pub frame: Arc<Vec<u8>>,
@@ -129,7 +130,10 @@ pub struct Engine {
 
 /// Hasil filter yang disimpan per sumber dan per tingkat pengecilan, supaya kedua kanvas mode dual tidak saling menimpa.
 #[derive(Default)]
-struct Prepared(HashMap<(Id, u32), Filtered>);
+struct Prepared {
+    done: HashMap<(Id, u32), Filtered>,
+    cutouts: HashMap<Id, Cutout>,
+}
 
 struct Filtered {
     source: u64,
@@ -138,7 +142,7 @@ struct Filtered {
     used: bool,
 }
 
-type Filter = (Option<Chroma>, [f32; 5], f32);
+type Filter = (Option<Chroma>, Option<Backdrop>, [f32; 5], f32);
 
 impl Prepared {
     fn get(&mut self, item: &Item, pose: &Pose, scale: f32, raw: Arc<Frame>) -> Arc<Frame> {
@@ -150,22 +154,37 @@ impl Prepared {
         if !needs_prepare(&raw, look, n) {
             return raw;
         }
-        let filter = (look.chroma, look.tone(), look.sharpness);
-        if let Some(f) = self.0.get_mut(&(item.id, n))
+        let filter = (look.chroma, look.backdrop, look.tone(), look.sharpness);
+        if let Some(f) = self.done.get_mut(&(item.id, n))
             && f.source == raw.id
             && f.filter == filter
         {
             f.used = true;
             return f.frame.clone();
         }
-        let frame = Arc::new(prepare(&raw, look, n));
-        self.0.insert((item.id, n), Filtered { source: raw.id, filter, frame: frame.clone(), used: true });
+        let frame = Arc::new(match look.backdrop.map(|_| self.cutout(item.id, &raw)).transpose() {
+            Ok(matte) => prepare(&raw, look, n, matte.as_deref()),
+            Err(e) => {
+                // Lebih aman kosong daripada memperlihatkan ruangan yang ingin disembunyikan.
+                log::error!("hapus latar {}: {e:#}", item.name);
+                Frame::solid(raw.w, raw.h, [0; 4])
+            }
+        });
+        self.done.insert((item.id, n), Filtered { source: raw.id, filter, frame: frame.clone(), used: true });
         frame
+    }
+
+    fn cutout(&mut self, id: Id, raw: &Frame) -> anyhow::Result<Arc<Matte>> {
+        let cut = Cutout::follow(self.cutouts.remove(&id), raw)?;
+        let matte = cut.matte.clone();
+        self.cutouts.insert(id, cut);
+        Ok(matte)
     }
 
     /// Membuang hasil yang tidak dipakai sejak pemanggilan sebelumnya.
     fn sweep(&mut self) {
-        self.0.retain(|_, f| std::mem::take(&mut f.used));
+        self.done.retain(|_, f| std::mem::take(&mut f.used));
+        self.cutouts.retain(|id, _| self.done.keys().any(|(k, _)| k == id));
     }
 }
 

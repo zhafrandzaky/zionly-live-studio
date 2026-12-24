@@ -242,6 +242,29 @@ impl Default for Chroma {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum BackdropMode {
+    Remove,
+    Blur,
+}
+
+/// Pemisahan orang dari latarnya tanpa green screen.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Backdrop {
+    pub mode: BackdropMode,
+    /// Kekuatan buram, 0..1.
+    pub blur: f32,
+    /// -1 = tepi melebar, 1 = tepi menyempit.
+    pub edge: f32,
+}
+
+impl Default for Backdrop {
+    fn default() -> Self {
+        Self { mode: BackdropMode::Remove, blur: 0.5, edge: 0.0 }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Look {
@@ -261,6 +284,7 @@ pub struct Look {
     pub warmth: f32,
     pub sharpness: f32,
     pub chroma: Option<Chroma>,
+    pub backdrop: Option<Backdrop>,
 }
 
 impl Look {
@@ -288,6 +312,7 @@ impl Default for Look {
             warmth: 0.0,
             sharpness: 0.0,
             chroma: None,
+            backdrop: None,
         }
     }
 }

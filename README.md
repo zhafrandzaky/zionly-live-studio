@@ -91,4 +91,4 @@ Baca [CLAUDE.md](CLAUDE.md) dan [AGENTS.md](AGENTS.md) sebelum mengubah kode, da
 
 ## Lisensi
 
-Lisensi kode belum ditentukan, jadi semua hak masih pada pemilik repositori. Huruf Plus Jakarta Sans memakai [SIL Open Font License](assets/PlusJakartaSans-OFL.txt).
+Lisensi kode belum ditentukan, jadi semua hak masih pada pemilik repositori. Huruf Plus Jakarta Sans memakai [SIL Open Font License](assets/PlusJakartaSans-OFL.txt). Model pemisah latar berasal dari MediaPipe dengan [lisensi Apache 2.0](assets/model/README.md).

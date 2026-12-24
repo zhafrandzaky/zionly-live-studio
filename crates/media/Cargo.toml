@@ -20,6 +20,8 @@ rayon = "1"
 resvg = { version = "0.48", default-features = false }
 serde_json.workspace = true
 tempfile.workspace = true
+rten = { version = "0.28", default-features = false, features = ["onnx_format"] }
+rten-tensor = "0.28"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Tanpa fitur tokio: tokio menuntut runtime yang tidak dipakai di sini.
