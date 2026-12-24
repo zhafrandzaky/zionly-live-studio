@@ -14,7 +14,7 @@ Baca `DESIGN.md` dulu. Warna, huruf, dan ukuran hanya diambil dari `crates/app/s
 | Susunan layar, bilah atas, pintasan, simpan otomatis | `app.rs` |
 | Adegan dan sumber | `sidebar.rs` |
 | Kanvas, pegangan, potong, garis bantu | `preview.rs` |
-| Properti sumber | `props.rs` |
+| Panel pengaturan sumber | `props.rs` |
 | Mixer | `mixer.rs` |
 | Chat, gift, jendela mengambang | `live_panel.rs` |
 | Semua dialog dan panduan awal | `dialogs.rs` |

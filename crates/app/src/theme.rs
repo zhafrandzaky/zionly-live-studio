@@ -13,6 +13,8 @@ pub const HOVER: Color32 = Color32::from_rgb(46, 57, 65);
 pub const TRACK: Color32 = Color32::from_rgb(70, 85, 95);
 pub const LINE: Color32 = Color32::from_rgb(45, 56, 64);
 pub const TEXT: Color32 = Color32::from_rgb(233, 238, 240);
+/// Kejadian yang kurang penting daripada chat, tetapi tetap harus terbaca di jendela tembus pandang.
+pub const SOFT: Color32 = Color32::from_rgb(200, 210, 215);
 pub const MUTED: Color32 = Color32::from_rgb(154, 170, 179);
 pub const ACCENT: Color32 = Color32::from_rgb(242, 177, 56);
 pub const LIVE: Color32 = Color32::from_rgb(255, 91, 69);

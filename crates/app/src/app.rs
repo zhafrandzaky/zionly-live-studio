@@ -18,12 +18,6 @@ use zionly_media::{ffmpeg, platform};
 use zionly_tiktok::credentials::Session;
 use zionly_tiktok::feed::Handle;
 
-#[derive(Clone, Copy, PartialEq)]
-pub enum Tab {
-    Live,
-    Props,
-}
-
 /// Daftar perangkat, dibaca di latar karena bisa makan waktu.
 #[derive(Default, Clone)]
 pub struct Devices {
@@ -39,7 +33,10 @@ pub struct App {
     pub engine: Arc<Engine>,
     pub path: PathBuf,
     pub selected: Option<Id>,
-    pub tab: Tab,
+    /// Panel pengaturan sumber sedang terbuka. Isinya mengikuti sumber yang dipilih.
+    pub props: bool,
+    /// Letak panel itu pada frame terakhir. Kosong bila baru dibuka, jadi letaknya masih harus ditentukan.
+    pub props_last: Option<egui::Pos2>,
     pub dialog: Option<Dialog>,
     pub cast: Broadcast,
     pub feed: Option<Handle>,
@@ -55,15 +52,18 @@ pub struct App {
     pub usage: Usage,
     /// Sambungkan chat begitu siaran benar-benar berjalan.
     pub chat_after_live: bool,
-    pub filter: live_panel::Filter,
+    /// Tab panel LIVE: semua, atau satu jenis saja.
+    pub filter: Option<Lane>,
     /// Putar ulang yang selesai disimpan.
     replays: (Sender<ReplayResult>, Receiver<ReplayResult>),
     /// Kejadian terakhir yang sudah diperiksa untuk putar ulang otomatis.
     seen_event: u64,
     /// Letak jendela chat mengambang selama aplikasi terbuka.
     pub float_at: Option<egui::Pos2>,
-    /// Nama gift yang diketik di menu kejadian uji.
+    /// Nama gift yang diketik di menu Coba alert.
     pub test_gift: String,
+    /// Nilai koin gift uji.
+    pub test_coins: u32,
     pub toasts: Vec<(String, Color32, Instant)>,
     pub hotkeys: Option<Hotkeys>,
     history: History,
@@ -145,7 +145,8 @@ impl App {
             engine,
             path,
             selected: None,
-            tab: Tab::Live,
+            props: false,
+            props_last: None,
             dialog: first_run.then(|| Dialog::Wizard(Default::default())),
             cast: Broadcast::default(),
             feed: None,
@@ -159,11 +160,12 @@ impl App {
             preview: Default::default(),
             usage: Usage::default(),
             chat_after_live: false,
-            filter: Default::default(),
+            filter: None,
             replays: std::sync::mpsc::channel(),
             seen_event: 0,
             float_at: None,
             test_gift: "Rose".into(),
+            test_coins: 1,
             toasts: vec![],
             hotkeys,
             history: History::default(),
@@ -198,11 +200,12 @@ impl App {
         });
     }
 
-    pub fn select(&mut self, id: Option<Id>) {
-        self.selected = id;
-        if id.is_some() {
-            self.tab = Tab::Props;
+    pub fn open_props(&mut self, id: Id) {
+        self.selected = Some(id);
+        if !self.props {
+            self.props_last = None;
         }
+        self.props = true;
     }
 
     pub fn add_item(&mut self, p: &mut Project, name: Option<String>, kind: Kind) {
@@ -216,7 +219,8 @@ impl App {
         }
         let id = p.new_id();
         p.scene_mut().items.push(Item::new(id, name, kind));
-        self.select(Some(id));
+        // Sumber baru biasanya langsung perlu diisi, misalnya memilih kamera atau berkas.
+        self.open_props(id);
     }
 
     /// Nama sumber ikut ditaruh di papan klip sistem, karena egui hanya mengirim perintah tempel bila papan klip berisi teks.
@@ -239,7 +243,7 @@ impl App {
         }
         let id = i.id;
         p.scene_mut().items.push(i);
-        self.select(Some(id));
+        self.selected = Some(id);
     }
 
     pub fn remove_selected(&mut self, p: &mut Project) {
@@ -276,10 +280,10 @@ impl App {
         let (newest, big) = {
             let f = self.engine.feed.lock();
             let least = p.settings.replay_gift as u64;
-            let big = f.rows.iter().rev().take_while(|r| r.seq > self.seen_event).any(|r| {
+            let big = f.alerts.iter().rev().take_while(|r| r.seq > self.seen_event).filter(|r| !r.test).any(|r| {
                 matches!(&r.event, LiveEvent::Gift { count, diamonds_each, finished: true, .. } if *count as u64 * *diamonds_each as u64 >= least)
             });
-            (f.rows.back().map_or(0, |r| r.seq), big && least > 0)
+            (f.alerts.back().map_or(0, |r| r.seq), big && least > 0)
         };
         self.seen_event = newest;
         if big && self.cast.replay().is_some() {
@@ -334,6 +338,9 @@ impl App {
         }
         if hit(Modifiers::NONE, Key::Delete) {
             self.remove_selected(p);
+        }
+        if self.props && hit(Modifiers::NONE, Key::Escape) {
+            self.props = false;
         }
         let step = if ctx.input(|i| i.modifiers.shift) { 20.0 } else { 2.0 };
         let o = p.orientation.index();
@@ -614,21 +621,9 @@ impl eframe::App for App {
         Panel::top("atas").exact_size(50.0).frame(pad(14, 4)).show(root, |ui| self.top_bar(ui, &mut p));
         Panel::left("kiri").exact_size(268.0).frame(pad(12, 12)).show(root, |ui| sidebar::show(self, ui, &mut p));
         Panel::right("kanan").default_size(330.0).size_range(320.0..=460.0).frame(pad(12, 12)).show(root, |ui| {
-            // Tanpa ini panel mengikuti isi tab yang paling sempit, lalu lebarnya melompat saat berpindah tab.
+            // Tanpa ini lebar panel mengikuti isinya, lalu melompat saat isi chat berubah.
             ui.set_min_width(ui.available_width());
-            ui.horizontal(|ui| {
-                for (t, name) in [(Tab::Live, "LIVE"), (Tab::Props, "Properti")] {
-                    let c = if self.tab == t { theme::TEXT } else { theme::MUTED };
-                    if ui.selectable_label(self.tab == t, RichText::new(name).font(theme::bold(14.0)).color(c)).clicked() {
-                        self.tab = t;
-                    }
-                }
-            });
-            ui.add_space(4.0);
-            match self.tab {
-                Tab::Live => live_panel::show(self, ui, &mut p),
-                Tab::Props => props::show(self, ui, &mut p),
-            }
+            live_panel::show(self, ui, &mut p);
         });
         Panel::bottom("bawah").exact_size(172.0).frame(pad(12, 10)).show(root, |ui| {
             ui.horizontal(|ui| {
@@ -642,6 +637,9 @@ impl eframe::App for App {
             self.banner(ui);
             preview::show(self, ui, &mut p);
         });
+        if self.props {
+            props::window(self, &ctx, &mut p);
+        }
         if p.settings.chat.floating {
             live_panel::floating(self, &ctx, &mut p);
         }

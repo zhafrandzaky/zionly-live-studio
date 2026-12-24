@@ -170,18 +170,26 @@ fn sources(app: &mut App, ui: &mut Ui, p: &mut Project) {
         let ic = Rect::from_center_size(r.left_center() + Vec2::new(17.0, 0.0), Vec2::splat(18.0));
         let (icon, tint) = if error.is_some() { (Icon::Warning, theme::LIVE) } else { (templates::icon(&i.kind), color) };
         icons::paint(ui, icon, ic, tint);
-        let text = Rect::from_min_max(r.min + Vec2::new(34.0, 0.0), r.max - Vec2::new(64.0, 0.0));
+        let text = Rect::from_min_max(r.min + Vec2::new(34.0, 0.0), r.max - Vec2::new(94.0, 0.0));
         let shown = if waiting.contains(&i.id) { format!("{} (memuat)", i.name) } else { i.name.clone() };
-        ui.painter().with_clip_rect(text).text(
-            text.left_center(),
-            egui::Align2::LEFT_CENTER,
-            shown,
+        let line = egui::WidgetText::from(shown).into_galley(
+            ui,
+            Some(egui::TextWrapMode::Truncate),
+            text.width(),
             egui::FontId::proportional(14.0),
-            color,
         );
-        let buttons = Rect::from_min_max(egui::pos2(r.right() - 62.0, r.top() + 4.0), r.max);
+        let cut = line.elided;
+        ui.painter().galley_with_override_text_color(egui::pos2(text.left(), text.center().y - line.size().y / 2.0), line, color);
+        let buttons = Rect::from_min_max(egui::pos2(r.right() - 92.0, r.top() + 4.0), r.max);
         ui.scope_builder(egui::UiBuilder::new().max_rect(buttons).layout(Layout::left_to_right(Align::Min)), |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
+            if icons::toggle(ui, Icon::Sliders, "Pengaturan sumber", app.props && on).clicked() {
+                if app.props && on {
+                    app.props = false;
+                } else {
+                    app.open_props(i.id);
+                }
+            }
             let (icon, tip) = if i.locked { (Icon::Lock, "Buka kunci posisi") } else { (Icon::Unlock, "Kunci posisi") };
             if icons::tinted(ui, icon, tip, if i.locked { theme::ACCENT } else { theme::MUTED }, false).clicked() {
                 i.locked = !i.locked;
@@ -193,14 +201,21 @@ fn sources(app: &mut App, ui: &mut Ui, p: &mut Project) {
         });
         let resp = match error {
             Some(e) => resp.on_hover_text(e),
+            None if cut => resp.on_hover_text(&i.name),
             None => resp,
         };
         if resp.clicked() || resp.secondary_clicked() {
             app.selected = Some(i.id);
-            app.tab = crate::app::Tab::Props;
+        }
+        if resp.double_clicked() {
+            app.open_props(i.id);
         }
         theme::stay_open_context_menu(&resp, |ui| {
             ui.add(egui::TextEdit::singleline(&mut i.name).char_limit(40));
+            if ui.button("Pengaturan").clicked() {
+                app.open_props(i.id);
+                ui.close();
+            }
             if n + 1 < len && ui.button("Majukan ke depan").clicked() {
                 swap = Some((n, n + 1));
                 ui.close();

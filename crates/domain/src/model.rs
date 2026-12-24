@@ -459,6 +459,61 @@ pub enum FeedKind {
     Euler,
 }
 
+/// Bagian isi chat yang bisa dipisah.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Lane {
+    Chat,
+    Gifts,
+    /// Pengikut baru, dibagikan, suka, dan bergabung.
+    Activity,
+}
+
+impl Lane {
+    pub fn name(self) -> &'static str {
+        match self {
+            Lane::Chat => "Chat",
+            Lane::Gifts => "Gift",
+            Lane::Activity => "Aktivitas",
+        }
+    }
+    pub fn empty(self) -> &'static str {
+        match self {
+            Lane::Chat => "Belum ada chat.",
+            Lane::Gifts => "Belum ada gift.",
+            Lane::Activity => "Belum ada aktivitas.",
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Arrange {
+    Merged,
+    Stacked,
+    Columns,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+pub struct LaneSlot {
+    pub lane: Lane,
+    pub on: bool,
+    /// Bagian ruang dibanding yang lain.
+    pub share: f32,
+}
+
+/// Tata letak isi chat. Urutan `slots` adalah urutan tampilnya.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub struct ChatLayout {
+    pub arrange: Arrange,
+    pub slots: [LaneSlot; 3],
+}
+
+impl Default for ChatLayout {
+    fn default() -> Self {
+        let slot = |lane, share| LaneSlot { lane, on: true, share };
+        Self { arrange: Arrange::Merged, slots: [slot(Lane::Chat, 1.4), slot(Lane::Gifts, 1.0), slot(Lane::Activity, 0.8)] }
+    }
+}
+
 /// Pengaturan panel chat.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -466,6 +521,8 @@ pub struct ChatPrefs {
     pub user: String,
     pub source: FeedKind,
     pub blocked: Vec<String>,
+    pub show_follows: bool,
+    pub show_shares: bool,
     pub show_joins: bool,
     pub show_likes: bool,
     pub font_size: f32,
@@ -475,6 +532,10 @@ pub struct ChatPrefs {
     pub float_opacity: f32,
     pub float_on_top: bool,
     pub float_click_through: bool,
+    /// Susunan isi jendela mengambang. Panel utama terlalu sempit untuk dibagi.
+    pub float_layout: ChatLayout,
+    /// Gift mulai nilai koin ini tampil sebagai kartu di antara chat.
+    pub big_gift: u32,
 }
 
 impl Default for ChatPrefs {
@@ -483,6 +544,8 @@ impl Default for ChatPrefs {
             user: String::new(),
             source: FeedKind::Page,
             blocked: vec![],
+            show_follows: true,
+            show_shares: true,
             show_joins: false,
             show_likes: true,
             font_size: 14.0,
@@ -491,6 +554,8 @@ impl Default for ChatPrefs {
             float_opacity: 0.8,
             float_on_top: true,
             float_click_through: false,
+            float_layout: ChatLayout::default(),
+            big_gift: 100,
         }
     }
 }
@@ -530,6 +595,8 @@ pub struct Settings {
     pub hear_effects: bool,
     pub chat: ChatPrefs,
     pub hotkeys: bool,
+    /// Letak panel pengaturan sumber setelah digeser pengguna, dalam titik layar.
+    pub props_at: Option<[f32; 2]>,
     /// Linux: jalankan lewat XWayland supaya jendela mengambang bisa selalu di atas.
     pub x11: bool,
 }
@@ -556,6 +623,7 @@ impl Default for Settings {
             hear_effects: false,
             chat: ChatPrefs::default(),
             hotkeys: true,
+            props_at: None,
             x11: false,
         }
     }

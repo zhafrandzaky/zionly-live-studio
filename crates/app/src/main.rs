@@ -2,6 +2,7 @@
 //! Zionly Live Studio: titik masuk aplikasi.
 mod app;
 mod broadcast;
+mod chat_view;
 mod dialogs;
 mod hotkeys;
 mod icons;

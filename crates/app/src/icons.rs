@@ -28,7 +28,7 @@ icons! {
     Stop = "stop", Live = "live", Heart = "heart", PersonPlus = "person-plus", Users = "users", Share = "share",
     Coin = "coin", Popout = "popout", Wave = "wave", Portrait = "portrait", Landscape = "landscape", Dual = "dual",
     Fit = "fit", Fill = "fill", Flip = "flip", Warning = "warning", Undo = "undo", Redo = "redo", Key = "key", Play = "play",
-    Replay = "replay",
+    Replay = "replay", Plug = "plug", Up = "up", Down = "down",
 }
 
 #[derive(Clone, Default)]
@@ -68,11 +68,30 @@ pub fn label(ui: &mut Ui, icon: Icon, size: f32, color: Color32) -> Response {
 /// Gambar gift berdasarkan nama aslinya.
 pub fn gift(ui: &mut Ui, name: &str, size: f32) {
     let (r, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
-    let px = pixels(ui, size);
+    paint_gift(ui, name, r);
+}
+
+pub fn paint_gift(ui: &Ui, name: &str, r: Rect) {
+    let px = pixels(ui, r.width());
     let art = gifts::art(name);
     if let Some(t) = texture(ui.ctx(), format!("gift {art:?} {px}"), || art.draw(px)) {
         ui.painter().image(t.id(), r, UV, Color32::WHITE);
     }
+}
+
+/// Tombol ikon yang membuka menu. Menunya tetap terbuka sampai diklik di luar.
+pub fn menu(ui: &mut Ui, icon: Icon, tip: &str, body: impl FnOnce(&mut Ui)) {
+    let resp = button(ui, icon, tip);
+    egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+        ui.set_width(270.0);
+        ui.spacing_mut().button_padding = egui::vec2(9.0, 5.0);
+        // Setinggi ruang yang ada, supaya jarang perlu digulir.
+        let room = (ui.ctx().content_rect().bottom() - ui.cursor().top() - 24.0).max(240.0);
+        egui::ScrollArea::vertical().max_height(room).min_scrolled_height(room).show(ui, |ui| {
+            // Menu bawaan meratakan teks kiri dan kanan, yang membuat jarak antar kata renggang.
+            ui.with_layout(egui::Layout::top_down(egui::Align::Min), body);
+        });
+    });
 }
 
 /// Tombol ikon persegi. `tip` juga menjadi nama untuk pembaca layar.

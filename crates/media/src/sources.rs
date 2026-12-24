@@ -179,7 +179,7 @@ impl Sources {
                     LiveEvent::Gift { name, .. } => self.pictures.of(name, &self.gifts),
                     _ => None,
                 };
-                t.alert(size, &row.event, *color, style, picture.as_deref())
+                t.alert(size, &row, *color, style, picture.as_deref())
             }
             Kind::ChatBox { gifts, color, style, .. } => {
                 let rows = feed.rows.iter().filter(|r| *gifts || matches!(r.event, LiveEvent::Chat { .. }));

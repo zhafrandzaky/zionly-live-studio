@@ -33,6 +33,9 @@ pub struct View {
     drag: Option<Drag>,
     guides: Vec<(bool, f32)>,
     changed: bool,
+    /// Ruang pratinjau, dan letak sumber yang dipilih di tiap kanvas.
+    pub area: Option<Rect>,
+    pub chosen: [Option<Rect>; 2],
 }
 
 fn image(p: &Preview) -> ColorImage {
@@ -58,6 +61,8 @@ pub fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
     toolbar(app, ui, p);
     app.preview.changed = false;
     let area = ui.available_rect_before_wrap();
+    app.preview.area = Some(area);
+    app.preview.chosen = [None; 2];
     if p.settings.dual {
         // Lebar dibagi sesuai proporsi supaya kedua kanvas sama tinggi bila muat.
         let left = area.width() * 0.3;
@@ -147,6 +152,11 @@ fn canvas(app: &mut App, ui: &mut Ui, p: &mut Project, area: Rect, orient: Orien
     let map = Map { rect, k };
     placeholders(app, ui, p, &map, orient);
     interact(app, ui, p, &resp, &map, orient);
+    app.preview.chosen[orient.index()] = app
+        .selected
+        .and_then(|id| p.scene().items.iter().find(|i| i.id == id))
+        .and_then(|i| i.pose[orient.index()])
+        .map(|s| Rect::from_points(&map.corners(&s)).intersect(rect));
 }
 
 struct Map {
@@ -240,20 +250,41 @@ fn interact(app: &mut App, ui: &mut Ui, p: &mut Project, resp: &egui::Response, 
         }
     }
 
+    if resp.secondary_clicked()
+        && let Some(at) = pointer
+    {
+        app.selected = hit(at).map(|i| i.id);
+    }
     let press = ui.input(|i| i.pointer.press_origin()).filter(|_| resp.drag_started() || resp.clicked());
     if let Some(at) = press.filter(|a| resp.rect.contains(*a)) {
         let grab = grab_at(at);
         let target = if grab.is_some() { selected.clone() } else { hit(at) };
         app.selected = target.as_ref().map(|i| i.id);
-        if let Some(i) = target {
-            app.tab = crate::app::Tab::Props;
-            if resp.drag_started() && !i.locked {
-                app.preview.drag = Some(Drag { grab: grab.unwrap_or(Grab::Move), id: i.id, orient: o, start: i, from: map.canvas(at) });
-            }
+        if let Some(i) = target.filter(|i| resp.drag_started() && !i.locked) {
+            app.preview.drag = Some(Drag { grab: grab.unwrap_or(Grab::Move), id: i.id, orient: o, start: i, from: map.canvas(at) });
         }
         if p.settings.dual && !app.cast.busy() {
             p.orientation = o;
         }
+    }
+
+    if let Some(id) = app.selected {
+        theme::stay_open_context_menu(resp, |ui| {
+            if ui.button("Pengaturan").clicked() {
+                app.open_props(id);
+                ui.close();
+            }
+            if ui.button("Salin").clicked() {
+                if let Some(i) = p.item_mut(id).cloned() {
+                    app.copy(ui.ctx(), i);
+                }
+                ui.close();
+            }
+            if ui.button("Hapus").clicked() {
+                app.remove_selected(p);
+                ui.close();
+            }
+        });
     }
 
     app.preview.guides.clear();

@@ -83,10 +83,10 @@ impl TextRenderer {
         c.finish()
     }
 
-    pub fn alert(&mut self, size: (usize, usize), e: &LiveEvent, color: [u8; 4], st: &TextStyle, picture: Option<&Frame>) -> Frame {
+    pub fn alert(&mut self, size: (usize, usize), row: &Row, color: [u8; 4], st: &TextStyle, picture: Option<&Frame>) -> Frame {
         let mut c = Canvas::panel(size);
         c.rect([0.0, 0.0, 14.0, size.1 as f32], 7.0, color);
-        let (user, line, icon) = match e {
+        let (user, line, icon) = match &row.event {
             LiveEvent::Gift { user, name, count, diamonds_each, .. } => (user, gift_line(name, *count, *diamonds_each), Icon::Gift),
             LiveEvent::Share { user } => (user, "membagikan LIVE ini".to_owned(), Icon::Share),
             LiveEvent::Follow { user } => (user, "mulai mengikuti".to_owned(), Icon::Person),
@@ -97,7 +97,7 @@ impl TextRenderer {
             None => icon.draw(&mut c, 52.0, 48.0, color),
         }
         let room = size.0 - 200;
-        let who = self.fit(user, &flat(st, 54.0, st.color, true), room);
+        let who = self.fit(&sender(user, row.test), &flat(st, 54.0, st.color, true), room);
         let what = self.fit(&line, &flat(st, 38.0, MUTED, false), room);
         c.put(&who, 176, 30, room);
         c.put(&what, 176, 108, room);
@@ -134,7 +134,7 @@ impl TextRenderer {
             let ts = st.size.clamp(18.0, 44.0);
             let side = (ts * 1.9) as usize;
             let left = if icon.is_some() { side + 26 } else { 16 };
-            let who = self.layout(&short(user, 24), &flat(st, ts * 0.8, color, true), None);
+            let who = self.layout(&sender(user, r.test), &flat(st, ts * 0.8, color, true), None);
             let body = self.layout(&short(&text, 160), &flat(st, ts, st.color, st.bold), Some(size.0.saturating_sub(left + 40) as f32));
             let h = who.h + body.h + 16;
             if h + 10 > bottom {
@@ -237,6 +237,12 @@ impl Icon {
     }
 }
 
+/// Kejadian uji selalu ditandai, juga di gambar siaran, supaya penonton tidak mengiranya sungguhan.
+fn sender(user: &str, test: bool) -> String {
+    let name = short(user, 24);
+    if test { format!("{name} (uji)") } else { name }
+}
+
 /// Nama gift selalu persis seperti yang dikirim TikTok, lengkap dengan jumlah dan nilai koinnya.
 pub fn gift_line(name: &str, count: u32, each: u32) -> String {
     let coins = count as u64 * each as u64;
@@ -295,10 +301,11 @@ mod tests {
             streak: "".into(),
             finished: true,
         };
+        assert_eq!((sender("Budi", true), sender("Budi", false)), ("Budi (uji)".into(), "Budi".into()));
         let row = |event| Row { seq: 1, at_ms: 0, event, test: false };
         let rows = [row(LiveEvent::Chat { user: long.clone(), text: long.clone() }), row(e.clone())];
         t.goal((900, 168), &long, u64::MAX, 0, [255; 4], &st);
-        assert_eq!(t.alert((900, 200), &e, [255; 4], &st, Some(&Frame::solid(3, 900, [9; 4]))).w, 900);
+        assert_eq!(t.alert((900, 200), &row(e), [255; 4], &st, Some(&Frame::solid(3, 900, [9; 4]))).w, 900);
         t.chat_box((760, 1200), rows.iter(), [255; 4], &st, |_| Some(Arc::new(Frame::solid(192, 192, [9; 4]))));
         t.ranking((640, 172), &[(long.clone(), u64::MAX)], [255; 4], &st);
         t.poll((820, 216), &long, std::slice::from_ref(&long), &[], [255; 4], &st);

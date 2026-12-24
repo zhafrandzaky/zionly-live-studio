@@ -83,11 +83,13 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 | --- | --- | --- | --- |
 | Panel chat, gift, pengikut, suka, penonton | Belum diuji | Diuji dengan data tiruan, belum dengan LIVE nyata | [2], [8] |
 | Jendela mengambang, tembus pandang, selalu di atas | Diuji | Di X11. Wayland membatasi "selalu di atas" | [2] |
+| Susunan jendela mengambang: gabung, atas bawah, atau berdampingan | Diuji | Urutan, ukuran, dan bagian yang tampil bisa diatur | [2] |
+| Kartu khusus gift besar | Diuji | Batas koinnya bisa diatur | [2] |
 | Klik tembus ke game | Belum diuji | | [2] |
-| Nama asli, koin, jumlah, dan pengirim gift | Diuji | Dengan kejadian uji | [2] |
-| Gambar sendiri per gift | Diuji | Dengan kejadian uji | [2] |
+| Nama asli, koin, jumlah, dan pengirim gift | Diuji | Lewat Coba alert | [2] |
+| Gambar sendiri per gift | Diuji | Lewat Coba alert | [2] |
 | Suara sendiri per gift | Belum diuji | | [2] |
-| Alert, kotak chat, target, peringkat | Diuji | Tes otomatis dan kejadian uji | [1], [2] |
+| Alert, kotak chat, target, peringkat | Diuji | Tes otomatis dan Coba alert | [1], [2] |
 | Hitung mundur dan jam | Diuji | Tes otomatis | [1] |
 | Polling lewat nomor di chat | Diuji | Tes otomatis | [2] |
 | Sembunyikan kata | Diuji | Hanya di tampilan Zionly | [4] |

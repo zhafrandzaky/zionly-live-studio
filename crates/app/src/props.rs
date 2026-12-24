@@ -1,8 +1,8 @@
-//! Properti sumber yang dipilih.
+//! Pengaturan sumber yang dipilih.
 use crate::app::{App, Devices};
 use crate::icons::{self, Icon};
 use crate::theme;
-use eframe::egui::{self, Color32, ComboBox, DragValue, RichText, ScrollArea, Slider, TextEdit, Ui};
+use eframe::egui::{self, Color32, ComboBox, DragValue, Pos2, Rect, RichText, ScrollArea, Slider, TextEdit, Ui};
 use zionly_domain::model::*;
 use zionly_media::platform::Choice;
 
@@ -43,11 +43,60 @@ pub fn pick(ui: &mut Ui, id: &str, list: &[Choice], current: &mut String) -> Opt
     chosen
 }
 
-pub fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
+const WIDTH: f32 = 300.0;
+const MARGIN: f32 = 14.0;
+
+/// Sisi pratinjau yang paling sedikit menutupi sumber yang sedang diatur. Bila sama, sisi kiri, dekat daftar sumber.
+fn free_side(area: Rect, chosen: &[Option<Rect>]) -> Pos2 {
+    let w = WIDTH + 2.0 * MARGIN;
+    let covered = |at: Pos2| -> f32 {
+        let panel = Rect::from_min_size(at, [w, area.height()].into());
+        chosen.iter().flatten().map(|c| c.intersect(panel)).filter(Rect::is_positive).map(|c| c.area()).sum()
+    };
+    let (left, right) = (area.min, Pos2::new((area.right() - w).max(area.left()), area.top()));
+    if covered(right) < covered(left) { right } else { left }
+}
+
+/// Panel mengambang untuk satu sumber. Tidak menggeser atau mengunci bagian lain, supaya hasilnya langsung terlihat
+/// dan tombol siaran tetap bisa ditekan.
+pub fn window(app: &mut App, ctx: &egui::Context, p: &mut Project) {
+    let mut open = true;
+    // Batas bawahnya di atas mixer.
+    let area = app.preview.area.unwrap_or(ctx.content_rect());
+    let room = (area.height() - 78.0).max(240.0);
+    let mut w = egui::Window::new(RichText::new("Pengaturan sumber").font(theme::bold(14.0)))
+        .id(egui::Id::unique("pengaturan-sumber"))
+        .frame(egui::Frame::window(&ctx.global_style()).inner_margin(MARGIN))
+        .open(&mut open)
+        .collapsible(false)
+        .resizable(false);
+    if app.props_last.is_none() {
+        w = w.current_pos(p.settings.props_at.map_or_else(|| free_side(area, &app.preview.chosen), Pos2::from));
+    }
+    let shown = w.show(ctx, |ui| {
+        ui.set_width(WIDTH);
+        ui.set_max_height(room);
+        show(app, ui, p);
+    });
+    if let Some(r) = shown {
+        let at = r.response.rect.min;
+        if app.props_last.is_some_and(|last| last != at) && ctx.input(|i| i.pointer.is_decidedly_dragging()) {
+            p.settings.props_at = Some(at.into());
+        }
+        app.props_last = Some(at);
+    }
+    app.props &= open;
+}
+
+fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
     let o = p.orientation.index();
     let Some(id) = app.selected else {
-        ui.add_space(8.0);
-        ui.label(RichText::new("Pilih sumber di daftar atau klik langsung di pratinjau untuk mengatur isinya.").color(theme::MUTED));
+        ui.add(
+            egui::Label::new(
+                RichText::new("Pilih sumber di daftar atau klik langsung di pratinjau untuk mengatur isinya.").color(theme::MUTED),
+            )
+            .wrap(),
+        );
         return;
     };
     let devices = app.devices.lock().clone();
@@ -55,7 +104,7 @@ pub fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
     let fresh = p.next_id + 1;
     let Some(i) = p.item_mut(id) else { return };
     let mut used_id = false;
-    ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+    ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| {
         ui.add(TextEdit::singleline(&mut i.name).char_limit(40).desired_width(f32::INFINITY).font(egui::TextStyle::Heading));
         ui.label(RichText::new(i.kind.label()).size(12.0).color(theme::MUTED));
         if let Some(e) = error {
@@ -468,4 +517,19 @@ fn look(ui: &mut Ui, i: &mut Item) {
             });
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn panel_opens_beside_the_source() {
+        let area = Rect::from_min_max([280.0, 60.0].into(), [1060.0, 680.0].into());
+        let at = |x0: f32, x1: f32| Some(Rect::from_min_max([x0, 200.0].into(), [x1, 400.0].into()));
+        assert_eq!(free_side(area, &[None, at(300.0, 500.0)]).x, area.right() - WIDTH - 2.0 * MARGIN);
+        assert_eq!(free_side(area, &[None, at(850.0, 1050.0)]), area.min);
+        assert_eq!(free_side(area, &[None, None]), area.min);
+        assert_eq!(free_side(area, &[None, at(280.0, 1060.0)]), area.min);
+    }
 }

@@ -4,7 +4,7 @@ Zionly dipakai sambil bermain atau berbicara ke penonton, sering di ruangan gela
 
 ## Ciri khas
 
-- **Meja kendali, bukan dasbor.** Pratinjau di tengah, adegan dan sumber di kiri, mixer dan tombol siaran di bawah, chat atau properti di kanan.
+- **Meja kendali, bukan dasbor.** Pratinjau di tengah, adegan dan sumber di kiri, mixer dan tombol siaran di bawah, chat dan gift di kanan.
 - **Lampu tally.** Warna koral hanya berarti LIVE, berhenti, atau kesalahan. Titik koral di logo adalah lampu yang sama.
 - **Logo tanpa nama.** Bilah atas hanya memuat logo, karena nama lengkap sudah ada di judul jendela. Nama dan versinya muncul saat kursor di atas logo dan di Pengaturan.
 - **Amber untuk pilihan.** Yang sedang dipilih atau aktif berwarna amber. Jangan memakai amber untuk hiasan.
@@ -23,6 +23,7 @@ Nilainya ada di `crates/app/src/theme.rs`.
 | TRACK | `#46555F` | Rel slider dan kotak centang |
 | TEXT | `#E9EEF0` | Tulisan utama |
 | MUTED | `#9AAAB3` | Keterangan. Kontrasnya tetap di atas 4,5:1 pada PANEL |
+| SOFT | `#C8D2D7` | Aktivitas di chat, misalnya pengikut baru. Lebih tenang dari teks utama, tetap terbaca di latar tembus pandang |
 | ACCENT | `#F2B138` | Pilihan aktif, tombol utama di dialog, rekaman |
 | LIVE | `#FF5B45` | LIVE, akhiri, kesalahan |
 | OK | `#4FC38A` | Tersambung, level suara aman |
@@ -52,6 +53,9 @@ Gambar gift memakai kisi 64 dan menggambarkan arti namanya: Rose adalah mawar. B
 - Kesalahan menyebut apa yang terjadi dan apa yang bisa dilakukan. Contoh: "Alamat server harus diawali rtmp:// atau rtmps://".
 - Tampilan kosong memberi langkah pertama, bukan hiasan.
 - Batasan disebut di tempatnya, misalnya bahwa sambungan chat tidak resmi.
+- Baris chat ringkas dan sejajar: kolom ikon di kiri, teks di tengah, koin di kanan. Kartu hanya untuk gift besar.
+- Di jendela mengambang, setiap baris punya alas gelap paling sedikit 72%, supaya terbaca di atas gambar apa pun.
+- Pengaturan diletakkan di sebelah hal yang diaturnya: sambungan di sebelah Sambungkan, isi chat di baris tab, dan pengaturan sumber lewat tombol di barisnya. Memilih sumber tidak pernah menutupi chat.
 
 ## Gerak
 

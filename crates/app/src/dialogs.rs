@@ -529,6 +529,9 @@ fn settings(app: &mut App, ui: &mut Ui, p: &mut Project, t: &mut Testing) -> Nex
         row(ui, "Latar", |ui| {
             ui.add(Slider::new(&mut s.chat.float_opacity, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)));
         });
+        row(ui, "Susunan", |ui| {
+            ui.vertical(|ui| crate::chat_view::layout_options(ui, &mut s.chat.float_layout));
+        });
         ui.checkbox(&mut s.chat.float_on_top, "Selalu di atas");
         ui.checkbox(&mut s.chat.float_click_through, "Klik tembus ke game");
         if platform::is_wayland() || s.x11 {

@@ -27,7 +27,7 @@ Tutup dan buka lagi Terminal, lalu buka `zionly-live-studio.exe`.
 2. **Gambar.** Kamera dan layar muncul di kedua kanvas. Di Wayland, dialog sistem meminta memilih layar.
 3. **Sunting.** Pindah, ubah ukuran, putar, dan potong (Ctrl sambil menarik sisi) sebuah sumber. Tekan Ctrl+Z.
 4. **Suara.** Level mikrofon bergerak saat bicara, dan level Suara komputer bergerak saat memutar musik.
-5. **Gift.** Panel LIVE, Lainnya, Kirim kejadian uji, lalu tulis nama gift dan tekan Kirim gift. Alert, kotak chat, dan panel menampilkan gambar dan nama gift itu.
+5. **Gift.** Di panel LIVE, buka ikon pengaturan chat. Di bagian Coba alert, tulis nama gift lalu tekan Kirim. Alert, kotak chat, dan panel menampilkan gambar dan nama gift itu.
 6. **Jendela mengambang.** Tekan ikon jendela di panel LIVE, geser, lalu ubah latarnya lewat Atur.
 7. **Rekam.** Rekam 30 detik, hentikan, lalu putar hasilnya di folder Zionly.
 8. **LIVE.** Bila akun punya akses, mulai LIVE dan sambungkan chat. Ini bagian yang paling perlu dicoba, karena belum pernah diuji dengan TikTok sungguhan.

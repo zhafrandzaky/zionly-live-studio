@@ -40,4 +40,4 @@ cargo run -p zionly-media --example lembar_gift -- /tmp/lembar   # lalu buka /tm
 cargo test -p zionly-live-studio icons
 ```
 
-Lalu buka aplikasi dan kirim gift dengan nama itu dari panel LIVE, menu Lainnya, Kirim kejadian uji.
+Lalu buka aplikasi dan kirim gift dengan nama itu dari panel LIVE, ikon pengaturan chat, bagian Coba alert.
