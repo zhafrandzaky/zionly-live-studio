@@ -25,6 +25,8 @@ struct VideoSink {
     len: usize,
     orientation: Orientation,
     owed: u32,
+    /// Frame terakhir yang tidak sempat masuk antrean.
+    late: Option<Arc<Vec<u8>>>,
     dropped: u64,
 }
 
@@ -33,10 +35,16 @@ pub struct VideoSinks(Mutex<Vec<VideoSink>>);
 
 impl VideoSinks {
     pub fn add(&self, id: u64, tx: Sender<VideoMsg>, len: usize, orientation: Orientation) {
-        self.0.lock().push(VideoSink { id, tx, len, orientation, owed: 0, dropped: 0 });
+        self.0.lock().push(VideoSink { id, tx, len, orientation, owed: 0, late: None, dropped: 0 });
     }
+    /// Melepas tujuan. Bila encoder tertinggal, sisa waktunya diisi dulu supaya video tidak lebih pendek dari suara.
     pub fn remove(&self, id: u64) {
-        self.0.lock().retain(|s| s.id != id);
+        let gone: Vec<_> = self.0.lock().extract_if(.., |s| s.id == id).collect();
+        for s in gone {
+            if let Some(frame) = s.late {
+                let _ = s.tx.send_timeout(VideoMsg { frame, repeat: s.owed }, Duration::from_secs(3));
+            }
+        }
     }
     pub fn dropped(&self, id: u64) -> u64 {
         self.0.lock().iter().find(|s| s.id == id).map_or(0, |s| s.dropped)
@@ -57,11 +65,13 @@ impl VideoSinks {
             match s.tx.try_send(VideoMsg { frame: frame.clone(), repeat }) {
                 Ok(()) => {
                     s.owed = 0;
+                    s.late = None;
                     s.dropped += ticks as u64 - 1;
                     true
                 }
-                Err(TrySendError::Full(_)) => {
+                Err(TrySendError::Full(m)) => {
                     s.owed = repeat;
+                    s.late = Some(m.frame);
                     s.dropped += ticks as u64;
                     true
                 }
@@ -411,4 +421,22 @@ impl Engine {
 fn paint(canvas: &mut [u8], w: usize, scale: f32, ready: &Layers) {
     let layers: Vec<_> = ready.iter().map(|(f, pose, look)| Layer { frame: f, pose: *pose, look: *look }).collect();
     compose(canvas, w, scale, &layers);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slow_encoder_still_gets_the_full_length() {
+        let sinks = VideoSinks::default();
+        let (tx, rx) = crossbeam_channel::bounded(2);
+        sinks.add(1, tx, 4, Orientation::Portrait);
+        for _ in 0..10 {
+            sinks.send(Orientation::Portrait, &Arc::new(vec![0; 4]), 1);
+        }
+        let written = std::thread::spawn(move || rx.iter().map(|m| m.repeat).sum::<u32>());
+        sinks.remove(1);
+        assert_eq!(written.join().ok(), Some(10));
+    }
 }

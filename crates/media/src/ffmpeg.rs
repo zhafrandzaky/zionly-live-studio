@@ -117,7 +117,14 @@ const ENCODERS: &[Encoder] = &[
         args: &["-rc_mode", "CBR"],
     },
     #[cfg(windows)]
-    Encoder { id: "h264_mf", name: "Media Foundation", pre: &[], filter: "format=nv12", args: &["-rate_control", "cbr"] },
+    Encoder {
+        id: "h264_mf",
+        name: "Media Foundation (GPU)",
+        pre: &[],
+        filter: "format=nv12",
+        // Tanpa GPU, versi prosesornya kalah bagus dari x264.
+        args: &["-rate_control", "cbr", "-hw_encoding", "1"],
+    },
     Encoder {
         id: "libx264",
         name: "x264 (prosesor)",
@@ -184,5 +191,8 @@ pub fn video_args(e: &Encoder, kbps: u32, fps: u32) -> Vec<String> {
     v.extend(e.args.iter().map(|s| s.to_string()));
     v.extend(["-b:v", &rate, "-maxrate", &rate, "-bufsize", &format!("{}k", kbps * 2)].map(String::from));
     v.extend(["-g", &(fps * 2).to_string(), "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"].map(String::from));
+    // Sebagian encoder tidak mencatat ruang warna di dalam videonya, sehingga pemutar menebak dan merah menjadi pudar.
+    let tags = "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0";
+    v.extend(["-bsf:v", tags].map(String::from));
     v
 }

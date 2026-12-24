@@ -37,7 +37,7 @@ Tutup dan buka lagi Terminal, lalu buka `zionly-live-studio.exe`.
 | Lingkungan | Yang diuji |
 | --- | --- |
 | Ubuntu 24.04, X11, tanpa GPU | Semua tes otomatis, antarmuka, rekam, siaran RTMP lokal |
-| FFmpeg 6.1 dan 9.1 di Ubuntu 24.04 | Rekam potret dan lanskap bersamaan, siaran RTMP lokal, sambung ulang |
+| FFmpeg 4.2, 6.1, dan 9.1 di Ubuntu 24.04 | Rekam potret dan lanskap bersamaan, siaran RTMP lokal, sambung ulang |
 | Ubuntu 24.04, Wayland (sway), tanpa GPU | Antarmuka dan tangkapan lewat portal tiruan |
 
 Belum diuji: KDE dan GNOME di Wayland, kamera, encoder GPU, Windows dengan layar, dan LIVE TikTok sungguhan.

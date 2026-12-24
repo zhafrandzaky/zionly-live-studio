@@ -38,7 +38,10 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - if: runner.os == 'Windows'
-        run: choco install ffmpeg -y --no-progress
+        # Program di PATH bawaan Chocolatey hanya perantara: bila dihentikan, FFmpeg aslinya tetap berjalan.
+        run: |
+          choco install ffmpeg -y --no-progress
+          Split-Path (Get-ChildItem C:/ProgramData/chocolatey/lib/ffmpeg/tools -Recurse -Filter ffmpeg.exe)[0].FullName >> $env:GITHUB_PATH
       - run: cargo test --profile ci --workspace --locked --no-run
       - run: cargo test --profile ci --workspace --locked
         timeout-minutes: 5

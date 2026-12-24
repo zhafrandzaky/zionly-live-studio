@@ -188,7 +188,8 @@ fn run_once(
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let audio_url = format!("tcp://{}", listener.local_addr()?);
     let mut c = ffmpeg::ffmpeg();
-    c.args(["-progress", "pipe:1", "-stats_period", "0.5"]).args(ffmpeg::pre_args(enc));
+    // Tanpa `-stats_period`: FFmpeg di bawah 4.4 tidak mengenalnya, dan bawaannya sudah setengah detik.
+    c.args(["-progress", "pipe:1"]).args(ffmpeg::pre_args(enc));
     // Hanya opsi masukan yang ada di semua versi. FFmpeg 9 menolak `-thread_queue_size` di sini.
     c.args(["-f", "rawvideo", "-pix_fmt", "rgba", "-s", &format!("{}x{}", cfg.w, cfg.h), "-r", &cfg.fps.to_string(), "-i", "pipe:0"]);
     c.args(["-f", "s16le", "-ar", "48000", "-ac", "2", "-i", &audio_url]);
@@ -337,14 +338,20 @@ fn redact(line: &str, secret: Option<&str>) -> String {
 
 fn friendly(err: &str) -> String {
     let e = err.to_ascii_lowercase();
-    let hint = if e.contains("connection refused") || e.contains("timed out") || e.contains("resolve") || e.contains("unreachable") {
+    // Di Windows, FFmpeg menulis kesalahan jaringan sebagai angka saja.
+    let code = |list: &[i32]| list.iter().any(|n| e.contains(&format!("error number -{n} ")));
+    let hint = if e.contains("connection refused")
+        || e.contains("timed out")
+        || e.contains("resolve")
+        || e.contains("unreachable")
+        || code(&[107, 110, 118, 138, 10051, 10060, 10061, 10065])
+    {
         "Server tidak bisa dihubungi. Periksa alamat server dan internet."
     } else if e.contains("input/output error")
         || e.contains("broken pipe")
         || e.contains("reset")
         || e.contains("end of file")
-        || e.contains("-10053")
-        || e.contains("-10054")
+        || code(&[106, 108, 10053, 10054])
     {
         "Server menutup koneksi. Stream key mungkin salah atau sudah kedaluwarsa."
     } else if e.contains("no space left") {
@@ -370,6 +377,14 @@ mod tests {
         assert!(rtmp_url("https://a.b", "k").is_err());
         assert!(rtmp_url("rtmp://a.b/live", " ").is_err());
         assert!(rtmp_url("rtmp://a.b/live", "a b").is_err());
+    }
+
+    #[test]
+    fn network_errors_are_explained_on_every_system() {
+        for e in ["Error opening output files: Error number -138 occurred", "x: Connection refused"] {
+            assert!(friendly(e).starts_with("Server tidak bisa dihubungi"), "{e}");
+        }
+        assert!(friendly("Error writing trailer: Error number -10053 occurred").starts_with("Server menutup koneksi"));
     }
 
     #[test]
