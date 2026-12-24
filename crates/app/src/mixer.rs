@@ -26,13 +26,13 @@ fn meter(ui: &mut Ui, level: f32, w: f32) {
 fn volume(ui: &mut Ui, v: &mut f32) {
     let mut db = to_db(*v);
     let text = |d: f64, _: std::ops::RangeInclusive<usize>| if d <= -59.9 { "mati".into() } else { format!("{d:.0} dB") };
-    ui.spacing_mut().slider_width = 104.0;
+    ui.spacing_mut().slider_width = 78.0;
     if ui.add(Slider::new(&mut db, -60.0..=12.0).custom_formatter(text)).changed() {
         *v = from_db(db);
     }
 }
 
-const STRIP: f32 = 190.0;
+const STRIP: f32 = 142.0;
 
 fn strip(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
     egui::Frame::new().fill(theme::RAISED).corner_radius(9).inner_margin(10).show(ui, |ui| {

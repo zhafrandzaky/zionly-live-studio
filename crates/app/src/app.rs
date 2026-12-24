@@ -204,8 +204,19 @@ impl App {
         self.select(Some(id));
     }
 
+    /// Nama sumber ikut ditaruh di papan klip sistem, karena egui hanya mengirim perintah tempel bila papan klip berisi teks.
+    pub fn copy(&mut self, ctx: &egui::Context, i: Item) {
+        ctx.copy_text(if i.name.is_empty() { "Zionly".to_owned() } else { i.name.clone() });
+        self.clipboard = Some(i);
+    }
+
     pub fn paste(&mut self, p: &mut Project) {
-        let Some(mut i) = self.clipboard.clone() else { return };
+        if let Some(i) = self.clipboard.clone() {
+            self.insert_copy(p, i);
+        }
+    }
+
+    fn insert_copy(&mut self, p: &mut Project, mut i: Item) {
         i.id = p.new_id();
         for pose in i.pose.iter_mut().flatten() {
             pose.cx += 24.0;
@@ -263,14 +274,18 @@ impl App {
         } else if hit(Modifiers::COMMAND, Key::Z) {
             self.history.step(p, true);
         }
-        if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Copy))) {
-            self.clipboard = self.selected.and_then(|id| p.item_mut(id).cloned());
+        if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Copy)))
+            && let Some(i) = self.selected.and_then(|id| p.item_mut(id).cloned())
+        {
+            self.copy(ctx, i);
         }
-        if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Paste(_)))) || hit(Modifiers::COMMAND, Key::D) {
-            if self.clipboard.is_none() {
-                self.clipboard = self.selected.and_then(|id| p.item_mut(id).cloned());
-            }
+        if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Paste(_)))) {
             self.paste(p);
+        }
+        if hit(Modifiers::COMMAND, Key::D)
+            && let Some(i) = self.selected.and_then(|id| p.item_mut(id).cloned())
+        {
+            self.insert_copy(p, i);
         }
         if hit(Modifiers::NONE, Key::Delete) {
             self.remove_selected(p);

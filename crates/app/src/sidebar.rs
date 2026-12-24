@@ -210,7 +210,7 @@ fn sources(app: &mut App, ui: &mut Ui, p: &mut Project) {
                 ui.close();
             }
             if ui.button("Salin").clicked() {
-                app.clipboard = Some(i.clone());
+                app.copy(ui.ctx(), i.clone());
                 ui.close();
             }
             if app.clipboard.is_some() && ui.button("Tempel").clicked() {
