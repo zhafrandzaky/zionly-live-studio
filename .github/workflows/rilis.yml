@@ -16,10 +16,19 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: cargo build --release --locked
+      - name: Satukan dengan lisensi komponennya
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory paket | Out-Null
+          Copy-Item target/release/zionly-live-studio.exe paket
+          Copy-Item assets/PlusJakartaSans-OFL.txt paket/LISENSI-HURUF.txt
+          Copy-Item assets/model/LISENSI.txt paket/LISENSI-MODEL.txt
+          Copy-Item assets/ponsel/LISENSI.txt paket/LISENSI-SCRCPY.txt
+          Compress-Archive paket/* "zionly-live-studio-$($env:GITHUB_REF_NAME.TrimStart('v'))-windows-x86_64.zip"
       - uses: actions/upload-artifact@v7
         with:
           name: zionly-live-studio-windows-x86_64
-          path: target/release/zionly-live-studio.exe
+          path: zionly-live-studio-*-windows-x86_64.zip
 
   draf:
     needs: [linux, windows]
