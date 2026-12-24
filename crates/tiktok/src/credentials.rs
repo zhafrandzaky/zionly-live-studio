@@ -256,23 +256,26 @@ mod tests {
         }
         let l = std::net::TcpListener::bind("127.0.0.1:0").expect("port");
         let addr = l.local_addr().expect("addr");
+        // Satu thread per sambungan: peramban kadang membuka sambungan cadangan tanpa mengirim apa pun.
         std::thread::spawn(move || {
             for mut s in l.incoming().flatten() {
-                let mut buf = [0; 4096];
-                let n = s.read(&mut buf).unwrap_or(0);
-                let req = String::from_utf8_lossy(&buf[..n]).into_owned();
-                let (kind, body) = if req.starts_with("GET /create") {
-                    ("application/json", REPLY)
-                } else if req.starts_with("GET /live") {
-                    ("text/html", "<script>setTimeout(()=>fetch('/create'),1200)</script>")
-                } else {
-                    ("text/html", "<a id=a target=_blank rel=opener href=/live>LIVE</a><script>setTimeout(()=>a.click(),300)</script>")
-                };
-                let _ = write!(
-                    s,
-                    "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                    body.len()
-                );
+                std::thread::spawn(move || {
+                    let mut buf = [0; 4096];
+                    let n = s.read(&mut buf).unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]).into_owned();
+                    let (kind, body) = if req.starts_with("GET /create") {
+                        ("application/json", REPLY)
+                    } else if req.starts_with("GET /live") {
+                        ("text/html", "<script>setTimeout(()=>fetch('/create'),1200)</script>")
+                    } else {
+                        ("text/html", "<a id=a target=_blank rel=opener href=/live>LIVE</a><script>setTimeout(()=>a.click(),300)</script>")
+                    };
+                    let _ = write!(
+                        s,
+                        "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                });
             }
         });
         let dir = tempfile::tempdir().expect("tmp");

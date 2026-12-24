@@ -73,12 +73,19 @@ mod tests {
         }
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = l.local_addr().unwrap();
+        // Peramban kadang membuka sambungan cadangan tanpa mengirim apa pun. Sambungan ini menirunya.
+        let _idle = std::net::TcpStream::connect(addr).unwrap();
         std::thread::spawn(move || {
             for mut s in l.incoming().flatten() {
-                let _ = s.read(&mut [0; 4096]);
-                let b = "<body style='margin:0'><div style='width:50px;height:50px;background:#f00'></div>";
-                let _ =
-                    write!(s, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{b}", b.len());
+                std::thread::spawn(move || {
+                    let _ = s.read(&mut [0; 4096]);
+                    let b = "<body style='margin:0'><div style='width:50px;height:50px;background:#f00'></div>";
+                    let _ = write!(
+                        s,
+                        "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{b}",
+                        b.len()
+                    );
+                });
             }
         });
         let slot = std::sync::Arc::new(Slot::default());

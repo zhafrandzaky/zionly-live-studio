@@ -133,12 +133,18 @@ mod tests {
                 while c.read().is_ok() {}
             }
         });
+        // Satu thread per sambungan: peramban kadang membuka sambungan cadangan tanpa mengirim apa pun.
         std::thread::spawn(move || {
             for mut s in http.incoming().flatten() {
-                let _ = s.read(&mut [0; 4096]);
-                let b = format!("<script>new WebSocket('ws://{wa}/webcast/im/push/')</script>");
-                let _ =
-                    write!(s, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{b}", b.len());
+                std::thread::spawn(move || {
+                    let _ = s.read(&mut [0; 4096]);
+                    let b = format!("<script>new WebSocket('ws://{wa}/webcast/im/push/')</script>");
+                    let _ = write!(
+                        s,
+                        "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{b}",
+                        b.len()
+                    );
+                });
             }
         });
         let stop = AtomicBool::new(false);
