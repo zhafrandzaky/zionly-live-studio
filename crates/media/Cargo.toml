@@ -22,7 +22,8 @@ serde_json.workspace = true
 tempfile.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
-ashpd = { version = "0.14", features = ["screencast"] }
+# Tanpa fitur tokio: tokio menuntut runtime yang tidak dipakai di sini.
+ashpd = { version = "0.14", default-features = false, features = ["screencast", "async-io"] }
 libc.workspace = true
 pollster = "0.4"
 x11rb = { version = "0.14", features = ["randr"] }

@@ -544,7 +544,7 @@ impl eframe::App for App {
         });
         Panel::bottom("bawah").exact_size(172.0).frame(pad(12, 10)).show(root, |ui| {
             ui.horizontal(|ui| {
-                let w = ui.available_width() - 200.0;
+                let w = (ui.available_width() - 200.0).max(80.0);
                 let h = ui.available_height();
                 ui.allocate_ui_with_layout([w, h].into(), Layout::left_to_right(Align::Min), |ui| mixer::show(self, ui, &mut p));
                 self.deck(ui, &mut p);

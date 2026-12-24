@@ -539,6 +539,11 @@ fn settings(app: &mut App, ui: &mut Ui, p: &mut Project, t: &mut Testing) -> Nex
         row(ui, "Lokasi sendiri", |ui| {
             ui.add(TextEdit::singleline(&mut s.ffmpeg).hint_text("kosongkan untuk otomatis").desired_width(260.0)).on_hover_text("Dipakai setelah aplikasi dibuka ulang");
         });
+        if ui.button("Salin laporan perangkat").on_hover_text("Versi, encoder, kamera, layar, dan audio. Tanpa akun atau kunci.").clicked() {
+            let ctx = ui.ctx().clone();
+            std::thread::spawn(move || ctx.copy_text(crate::system::report(platform::is_wayland())));
+            app.toast("Laporan disalin dalam beberapa detik, lalu tinggal ditempel", theme::OK);
+        }
         part(ui, "Akun TikTok di komputer ini");
         if ui.button("Hapus sesi login TikTok").clicked() {
             app.login = None;

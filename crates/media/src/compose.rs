@@ -1,5 +1,5 @@
 //! Penggabung gambar di CPU: filter per sumber, transformasi, dan alpha blending.
-use crate::frame::Frame;
+use crate::frame::{Frame, pixel, pixel_mut};
 use rayon::prelude::*;
 use zionly_domain::model::{Look, Pose};
 
@@ -158,7 +158,7 @@ fn draw_row(row: &mut [u8], w: usize, y: usize, scale: f32, l: &Layer) {
         let sx = ox + sw / 2.0 + lx * kx - 0.5;
         let sy = oy + sh / 2.0 + ly * ky - 0.5;
         let s = sample(f, sx, sy);
-        let d: &mut [u8; 4] = (&mut row[x * 4..x * 4 + 4]).try_into().unwrap();
+        let d = pixel_mut(row, x * 4);
         if s[3] == 255 && cover == 256 {
             d[..3].copy_from_slice(&s[..3]);
         } else if s[3] > 0 {
@@ -180,7 +180,7 @@ fn sample(f: &Frame, x: f32, y: f32) -> [u8; 4] {
     let i = (yi * f.w + xi) * 4;
     let dx = if xi + 1 < f.w { 4 } else { 0 };
     let dy = if yi + 1 < f.h { f.w * 4 } else { 0 };
-    let px = |i: usize| u32::from_le_bytes(f.data[i..i + 4].try_into().unwrap());
+    let px = |i: usize| u32::from_le_bytes(pixel(&f.data, i));
     lerp(lerp(px(i), px(i + dx), fx), lerp(px(i + dy), px(i + dx + dy), fx), fy).to_le_bytes()
 }
 

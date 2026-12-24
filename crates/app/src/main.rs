@@ -38,7 +38,7 @@ fn main() -> eframe::Result {
     // Harus dibaca sebelum lingkungan diubah di bawah.
     let wayland = zionly_media::platform::is_wayland();
     if has("--periksa") {
-        system::print_report(wayland);
+        print!("{}", system::report(wayland));
         return Ok(());
     }
     start_log();

@@ -1,10 +1,10 @@
-use super::{Choice, args, choice};
+use super::{Choice, Portal, args, choice};
 use crate::audio::{ChanBuf, read_f32};
 use crate::ffmpeg;
 use crate::sources::Proc;
 use anyhow::{Context, Result};
 use std::io::{BufReader, Write};
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 use std::sync::Arc;
 use x11rb::connection::Connection;
 use x11rb::protocol::randr::ConnectionExt as _;
@@ -132,11 +132,10 @@ pub fn capture_args(kind: &Kind, fps: u32) -> Result<Vec<Vec<String>>> {
 }
 
 /// Meminta izin lewat portal desktop, lalu membaca gambar dari PipeWire memakai GStreamer.
-pub fn portal_capture(fps: u32) -> Result<(Child, Box<dyn std::any::Any + Send>)> {
+/// Hanya elemen dari GStreamer inti, paket base, dan plugin PipeWire yang dipakai, supaya berjalan di distro mana pun.
+pub fn portal_capture(fps: u32) -> Result<Portal> {
     use ashpd::desktop::screencast::*;
-    use std::os::fd::AsRawFd;
-    use std::os::unix::process::CommandExt;
-    let (node, fd, session, proxy) = pollster::block_on(async {
+    let (node, probe_fd, fd, keep) = pollster::block_on(async {
         let proxy = Screencast::new().await?;
         let session = proxy.create_session(Default::default()).await?;
         proxy
@@ -147,39 +146,57 @@ pub fn portal_capture(fps: u32) -> Result<(Child, Box<dyn std::any::Any + Send>)
             .await?;
         let streams = proxy.start(&session, None, Default::default()).await?.response()?;
         let node = streams.streams().first().context("tidak ada layar yang dipilih")?.pipe_wire_node_id();
+        // Satu sambungan PipeWire tidak bisa dipakai dua proses, jadi minta dua.
+        let probe_fd = proxy.open_pipe_wire_remote(&session, Default::default()).await?;
         let fd = proxy.open_pipe_wire_remote(&session, Default::default()).await?;
-        anyhow::Ok((node, fd, session, proxy))
+        anyhow::Ok((node, probe_fd, fd, (session, proxy)))
     })
     .context("izin berbagi layar tidak diberikan")?;
+
+    let out = gst("-v", &probe_fd, node, &["num-buffers=1", "!", "fakesink"]).output().context(GST_HELP)?;
+    let log = String::from_utf8_lossy(&out.stdout);
+    let native = caps_size(&log).with_context(|| {
+        let why = String::from_utf8_lossy(&out.stderr).lines().next().unwrap_or("PipeWire tidak mengirim gambar").to_owned();
+        if why.contains("no element") { format!("{GST_HELP}. {why}") } else { why }
+    })?;
+    let size = limit(native);
+    let caps = format!("video/x-raw,format=RGBA,framerate={fps}/1,width={},height={},pixel-aspect-ratio=1/1", size.0, size.1);
+    let chain = ["!", "videorate", "!", "videoconvert", "!", "videoscale", "add-borders=true", "!", &caps, "!", "fdsink", "fd=1"];
+    let child = gst("-q", &fd, node, &[&["do-timestamp=true"][..], &chain].concat()).spawn().context(GST_HELP)?;
+    Ok(Portal { child, size, session: Box::new((fd, keep)) })
+}
+
+const GST_HELP: &str = "tangkapan layar di Wayland butuh gst-launch-1.0, GStreamer base, dan plugin PipeWire untuk GStreamer";
+
+/// `mode`: `-v` mencetak format gambar ke stdout, `-q` membiarkan stdout untuk gambarnya saja.
+fn gst(mode: &str, fd: &std::os::fd::OwnedFd, node: u32, rest: &[&str]) -> std::process::Command {
+    use std::os::fd::AsRawFd;
+    use std::os::unix::process::CommandExt;
     let raw = fd.as_raw_fd();
     let mut c = ffmpeg::command("gst-launch-1.0");
-    c.args(["-q", "pipewiresrc"]).arg(format!("fd={raw}")).arg(format!("path={node}")).args([
-        "do-timestamp=true",
-        "!",
-        "videorate",
-        "!",
-        &format!("video/x-raw,framerate={fps}/1"),
-        "!",
-        "videoconvert",
-        "!",
-        "video/x-raw,format=RGB",
-        "!",
-        "pnmenc",
-        "!",
-        "fdsink",
-        "fd=1",
-    ]);
+    c.args([mode, "pipewiresrc"]).arg(format!("fd={raw}")).arg(format!("path={node}")).args(rest);
     // SAFETY: fcntl aman dipanggil di antara fork dan exec; fd tetap terbuka sampai spawn selesai.
     unsafe {
         c.pre_exec(move || if libc::fcntl(raw, libc::F_SETFD, 0) < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) });
     }
-    let child = c
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .context("butuh paket gstreamer1.0-tools dan gstreamer1.0-pipewire")?;
-    Ok((child, Box::new((fd, session, proxy))))
+    c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    c
+}
+
+/// Mencari "width=(int)1920, height=(int)1080" di keluaran gst-launch -v.
+fn caps_size(log: &str) -> Option<(usize, usize)> {
+    let number = |key: &str| {
+        let rest = &log[log.find(key)? + key.len()..];
+        rest[..rest.find(|c: char| !c.is_ascii_digit())?].parse::<usize>().ok().filter(|n| *n > 0)
+    };
+    Some((number("width=(int)")?, number("height=(int)")?))
+}
+
+/// Sisi panjang paling besar 1920 dan ukurannya genap, sama seperti sumber lain.
+fn limit((w, h): (usize, usize)) -> (usize, usize) {
+    let k = (1920.0 / w.max(h) as f64).min(1.0);
+    let even = |n: usize| ((n as f64 * k) as usize / 2 * 2).max(2);
+    (even(w), even(h))
 }
 
 pub fn audio_devices() -> Vec<(AudioDevice, String)> {
@@ -253,5 +270,19 @@ impl Headphones {
     }
     pub fn alive(&mut self) -> bool {
         matches!(self.child.0.try_wait(), Ok(None))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_capture_size() {
+        let log =
+            "/GstPipeWireSrc:pipewiresrc0.GstPad:src: caps = video/x-raw, format=(string)BGRx, width=(int)2560, height=(int)1440, x=1\n";
+        assert_eq!(caps_size(log), Some((2560, 1440)));
+        assert_eq!(caps_size("tanpa caps"), None);
+        assert_eq!((limit((2560, 1440)), limit((801, 601))), ((1920, 1080), (800, 600)));
     }
 }

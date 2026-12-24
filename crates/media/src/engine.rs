@@ -88,12 +88,15 @@ struct Canvas {
 
 type Layers = Vec<(Arc<Frame>, Pose, Look)>;
 
+/// Isi kanvas: nomor gambar, posisi, dan tampilan tiap sumber.
+type Signature = Vec<(u64, Pose, Look)>;
+
 /// Kanvas satu orientasi. Gambar lama dipakai lagi selama tidak ada yang berubah.
 #[derive(Default)]
 struct View {
     pool: Pool,
     old: Vec<u8>,
-    last: Option<(Vec<(u64, Pose, Look)>, Arc<Vec<u8>>)>,
+    last: Option<(Signature, Arc<Vec<u8>>)>,
 }
 
 pub struct Engine {
@@ -294,7 +297,7 @@ impl Engine {
         let (w, h) = self.canvas_size(p, orient);
         let scale = w as f32 / orient.size().0;
         let layers = self.collect(p.scene(), orient, scale, sources, prepared);
-        let signature: Vec<_> = layers.iter().map(|(f, pose, look)| (f.id, *pose, *look)).collect();
+        let signature: Signature = layers.iter().map(|(f, pose, look)| (f.id, *pose, *look)).collect();
         if moving.is_none()
             && let Some((s, c)) = &view.last
             && *s == signature

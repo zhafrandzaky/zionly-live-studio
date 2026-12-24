@@ -55,7 +55,7 @@ fn scenes(app: &mut App, ui: &mut Ui, p: &mut Project) {
     let thumbs = app.engine.thumbs.lock().clone();
     for (n, s) in p.scenes.clone().into_iter().enumerate() {
         let on = s.id == p.active;
-        let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width() - 6.0, 52.0), Sense::click());
+        let (r, resp) = ui.allocate_exact_size(Vec2::new((ui.available_width() - 6.0).max(80.0), 52.0), Sense::click());
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListItem, true, on, &s.name));
         let fill = if on {
             theme::RAISED
@@ -154,7 +154,7 @@ fn sources(app: &mut App, ui: &mut Ui, p: &mut Project) {
     for n in (0..len).rev() {
         let i = &mut p.scene_mut().items[n];
         let on = app.selected == Some(i.id);
-        let w = ui.available_width() - 6.0;
+        let w = (ui.available_width() - 6.0).max(80.0);
         let (r, resp) = ui.allocate_exact_size(Vec2::new(w, 36.0), Sense::click());
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::ListItem, true, on, &i.name));
         let fill = if on {

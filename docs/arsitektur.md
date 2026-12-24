@@ -1,0 +1,46 @@
+# Arsitektur
+
+Zionly adalah satu aplikasi yang dibagi menjadi lima crate. Bentuk monolit modular dipilih karena gambar dan suara berpindah antar bagian puluhan kali per detik. Memecahnya menjadi layanan terpisah menambah salinan data, jeda, dan proses yang harus dipasang pengguna, tanpa keuntungan bagi aplikasi desktop.
+
+Bagian yang memang perlu terisolasi berjalan sebagai proses sendiri: FFmpeg, GStreamer, dan peramban. Bila salah satunya macet, hanya sumber itu yang gagal lalu dicoba lagi.
+
+```
+app ──> media ──> domain
+ │        └─────> browser
+ └────> tiktok ─> domain, browser
+```
+
+## Alur gambar
+
+1. Setiap sumber punya satu `Slot` berisi frame terakhir. Thread sumber mengisinya; mesin hanya membaca yang terbaru.
+2. `Engine::run` berdetak sesuai fps. Ia mengumpulkan frame, menerapkan filter sekali per frame sumber (`prepare`), lalu menggambar kanvas dengan rayon.
+3. Bila susunan dan nomor frame sama seperti sebelumnya, kanvas lama dipakai lagi.
+4. Kanvas dikirim ke setiap keluaran lewat kanal terbatas. Detak yang terlewat dibayar dengan mengulang frame, jadi durasi video tetap benar.
+5. Antarmuka mengambil pratinjau setengah ukuran. Tanpa keluaran, kanvas memang digambar pada ukuran itu.
+
+Setiap sumber menyimpan dua posisi, untuk potret dan lanskap. Mode dual menggambar dua kanvas dari sumber yang sama, jadi kamera tetap hanya dibuka sekali.
+
+## Alur suara
+
+Semua masukan diubah menjadi stereo 48 kHz. Mixer bekerja per 10 ms: tunda, mono, peredam bising (RNNoise lewat `nnnoiseless`), volume, lalu dijumlahkan dan dibatasi. Hasilnya dikirim ke setiap keluaran, dan ke headphone untuk kanal yang dipantau.
+
+## Keluaran
+
+Satu proses FFmpeg per keluaran. Video masuk lewat stdin, suara lewat TCP lokal. Rekaman ditulis sebagai MP4 terfragmentasi (`*.rekam.mp4`) supaya tetap bisa dibuka bila komputer mati, lalu dirapikan menjadi `.mp4` biasa. Siaran yang terputus dicoba ulang sampai sepuluh kali.
+
+## Tangkapan
+
+| Sumber | Linux X11 | Linux Wayland | Windows |
+| --- | --- | --- | --- |
+| Layar | FFmpeg x11grab | Portal desktop, PipeWire, GStreamer | FFmpeg ddagrab, atau gdigrab |
+| Jendela | FFmpeg x11grab | Dialog portal | FFmpeg gfxcapture (FFmpeg 8.1+), atau gdigrab |
+| Kamera | v4l2 | v4l2 | DirectShow |
+| Suara | PulseAudio atau PipeWire | sama | WASAPI |
+
+## Data
+
+Proyek disimpan di `proyek.json` dua detik setelah perubahan terakhir, lewat berkas sementara lalu diganti sekaligus. Berkas yang tidak terbaca diganti nama, bukan ditimpa. Stream key tidak pernah ditulis.
+
+## Thread
+
+Antarmuka, mesin, mixer, satu thread per sumber, dua per keluaran, dan satu untuk sambungan LIVE. Data bersama dilindungi `parking_lot::Mutex` yang dipegang sesingkat mungkin. Perubahan dari antarmuka ditulis ke proyek hanya bila memang ada yang berubah.

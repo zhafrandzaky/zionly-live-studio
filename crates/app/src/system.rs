@@ -43,8 +43,10 @@ impl Usage {
     }
 }
 
-pub fn print_report(wayland: bool) {
-    let line = |k: &str, v: String| println!("{k:<18} {v}");
+/// Ringkasan perangkat dan komponen, untuk mencari sebab masalah. Tidak memuat akun atau kunci.
+pub fn report(wayland: bool) -> String {
+    let mut out = String::new();
+    let mut line = |k: &str, v: String| out += &format!("{k:<18} {v}\n");
     let names = |v: Vec<platform::Choice>| {
         if v.is_empty() { "tidak ada".into() } else { v.into_iter().map(|c| c.name).collect::<Vec<_>>().join(", ") }
     };
@@ -62,11 +64,12 @@ pub fn print_report(wayland: bool) {
     line("Peramban", zionly_browser::find().map_or("tidak ditemukan".into(), |p| p.display().to_string()));
     line("Kamera", names(platform::cameras()));
     if wayland {
-        let gst = std::process::Command::new("gst-inspect-1.0").arg("pipewiresrc").output().is_ok_and(|o| o.status.success());
+        let gst = ffmpeg::command("gst-inspect-1.0").arg("pipewiresrc").output().is_ok_and(|o| o.status.success());
         line("Layar", "lewat portal desktop".into());
         line("Tangkapan Wayland", if gst { "siap" } else { "butuh gst-launch-1.0 dan plugin PipeWire untuk GStreamer" }.into());
     } else {
         line("Layar", names(platform::displays()));
     }
     line("Audio", platform::audio_devices().into_iter().map(|(_, n)| n).collect::<Vec<_>>().join(", "));
+    out
 }

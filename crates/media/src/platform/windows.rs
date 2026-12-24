@@ -150,7 +150,7 @@ pub fn capture_args(kind: &Kind, fps: u32) -> Result<Vec<Vec<String>>> {
     })
 }
 
-pub fn portal_capture(_: u32) -> Result<(std::process::Child, Box<dyn std::any::Any + Send>)> {
+pub fn portal_capture(_: u32) -> Result<super::Portal> {
     anyhow::bail!("hanya untuk Linux dengan Wayland")
 }
 

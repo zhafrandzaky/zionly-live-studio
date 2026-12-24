@@ -1,5 +1,5 @@
 //! Teks dan bentuk dasar yang digambar menjadi [`Frame`].
-use crate::frame::Frame;
+use crate::frame::{Frame, pixel, pixel_mut};
 use cosmic_text::{Align, Attrs, Buffer, Color, Family, FontSystem, Metrics, Shaping, SwashCache, Weight};
 use zionly_domain::model::TextStyle;
 
@@ -81,9 +81,9 @@ impl TextRenderer {
         }
         for y in 0..l.h {
             for x in 0..l.w {
-                let s: [u8; 4] = l.px[(y * l.w + x) * 4..][..4].try_into().unwrap();
+                let s = pixel(&l.px, (y * l.w + x) * 4);
                 let i = ((y + o) * w + x + o) * 4;
-                over((&mut out[i..i + 4]).try_into().unwrap(), [s[0], s[1], s[2]], s[3] as u32);
+                over(pixel_mut(&mut out, i), [s[0], s[1], s[2]], s[3] as u32);
             }
         }
         Frame::new(w, h, out)
@@ -153,7 +153,7 @@ pub(crate) fn rounded(px: &mut [u8], w: usize, [x0, y0, x1, y1]: [f32; 4], r: f3
             let qy = (y0 + r - fy).max(fy - (y1 - r)).max(0.0);
             let k = (r - (qx * qx + qy * qy).sqrt() + 0.5).clamp(0.0, 1.0);
             let i = (y * w + x) * 4;
-            over((&mut px[i..i + 4]).try_into().unwrap(), [c[0], c[1], c[2]], (c[3] as f32 * k) as u32);
+            over(pixel_mut(px, i), [c[0], c[1], c[2]], (c[3] as f32 * k) as u32);
         }
     }
 }
@@ -164,7 +164,7 @@ pub(crate) fn blit(px: &mut [u8], w: usize, l: &Layout, x0: usize, y0: usize, ma
         for x in 0..l.w.min(max_w).min(w.saturating_sub(x0)) {
             let s = &l.px[(y * l.w + x) * 4..][..4];
             let i = ((y + y0) * w + x + x0) * 4;
-            over((&mut px[i..i + 4]).try_into().unwrap(), [s[0], s[1], s[2]], s[3] as u32);
+            over(pixel_mut(px, i), [s[0], s[1], s[2]], s[3] as u32);
         }
     }
 }

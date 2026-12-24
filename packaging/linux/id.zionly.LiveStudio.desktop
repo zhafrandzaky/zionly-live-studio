@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Zionly Live Studio
+GenericName=Studio siaran langsung
+Comment=Siaran langsung dan rekaman dengan adegan, chat, dan gift
+Exec=zionly-live-studio
+Icon=id.zionly.LiveStudio
+Terminal=false
+Categories=AudioVideo;Video;Recorder;
+Keywords=live;streaming;rekam;tiktok;rtmp;
+StartupWMClass=id.zionly.LiveStudio

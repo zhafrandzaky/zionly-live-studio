@@ -1,0 +1,128 @@
+# Daftar fitur
+
+Daftar ini merangkum kemampuan TikTok LIVE Studio yang ditemukan dalam riset per Desember 2026 dan padanannya di Zionly. Situs bantuan TikTok tidak bisa dibaca secara otomatis, jadi sumbernya panduan pihak ketiga. Kemampuan yang berbeda per akun atau wilayah bisa terlewat.
+
+Arti status:
+
+- **Diuji**: berjalan di Linux dan hasilnya diperiksa, lewat tes otomatis atau dijalankan langsung.
+- **Belum diuji**: kodenya ada, tetapi belum dicoba di keadaan nyata. Alasannya ditulis.
+- **Belum dibuat**: masih dalam antrean.
+- **Dibatasi TikTok**: tidak bisa dibuat dari luar aplikasi TikTok.
+
+Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
+
+## Mulai dan akun
+
+| Kemampuan | Status | Catatan | Sumber |
+| --- | --- | --- | --- |
+| Panduan awal: jenis LIVE, kamera, mikrofon, uji performa | Diuji | Uji performa mengukur encoder, bukan internet | [1], [3] |
+| Login TikTok di dalam aplikasi | Dibatasi TikTok | Login hanya di jendela TikTok untuk mengambil key | [1] |
+| Ambil stream key dari halaman TikTok | Belum diuji | Diuji dengan halaman tiruan, belum dengan akun nyata | [tiktok.md](tiktok.md) |
+| Isi server dan stream key sendiri | Diuji | Ke server RTMP lokal | [7] |
+| Judul, topik, dan sampul LIVE | Dibatasi TikTok | Diisi di halaman TikTok | [1], [3] |
+| Impor susunan dari aplikasi lain | Belum dibuat | | [3] |
+| Ringkasan setelah LIVE | Belum diuji | Durasi, penonton terbanyak, suka, pengikut, koin, frame hilang | [2] |
+
+## Adegan dan kanvas
+
+| Kemampuan | Status | Catatan | Sumber |
+| --- | --- | --- | --- |
+| Banyak adegan, ganti nama, gandakan, urutkan, hapus | Belum diuji | Pindah adegan sudah diuji | [1], [4] |
+| Templat adegan | Diuji | Ngobrol, game, dua kamera, jeda, kosong | [3] |
+| Transisi langsung, memudar, bergeser | Diuji | Tes otomatis | [4] |
+| Kanvas potret dan lanskap | Diuji | | [1], [5] |
+| Mode dual dengan tata letak terpisah | Diuji | Rekam dua berkas; siaran kedua butuh key sendiri | [5] |
+| Satu LIVE yang tampil di dua orientasi | Dibatasi TikTok | Hanya lewat aplikasi TikTok | [5] |
+| Pindah, ubah ukuran, putar, potong, tempel ke tepi | Diuji | | [1], [4] |
+| Salin, tempel, kunci, sembunyikan, cermin, muat, penuhi | Belum diuji | Cermin diuji lewat tes otomatis | [4] |
+| Batalkan dan ulangi | Diuji | 60 langkah | |
+| Panduan wilayah LIVE dan Untuk Anda | Diuji | Perkiraan, bukan ukuran resmi | [3] |
+| Efek fokus dan pindah kamera otomatis | Belum dibuat | | [3] |
+
+## Sumber
+
+| Kemampuan | Status | Catatan | Sumber |
+| --- | --- | --- | --- |
+| Kamera dan capture card | Belum diuji | Tidak ada kamera di mesin uji | [1], [4] |
+| Layar di X11 | Diuji | | [1] |
+| Layar dan jendela di Wayland | Diuji | Dengan portal tiruan dan PipeWire asli. Dialog KDE dan GNOME belum dicoba | |
+| Jendela di X11 | Belum diuji | | [1] |
+| Layar dan jendela di Windows | Belum diuji | | [1] |
+| Game layar penuh eksklusif | Belum dibuat | Pakai mode borderless | [4] |
+| Gambar dan video, ulang, suara | Diuji | Tes otomatis | [1] |
+| Teks, warna, gradasi | Diuji | | [1] |
+| Halaman web dan overlay lewat tautan | Diuji | Tes otomatis dengan Chrome | [1], [4] |
+| Layar ponsel Android atau iPhone | Belum dibuat | Sementara: scrcpy, lalu tangkap jendelanya | [1], [4] |
+| Kamera ponsel | Belum dibuat | Bisa lewat aplikasi kamera virtual | [4] |
+| Kamera virtual sebagai keluaran | Belum dibuat | | [4] |
+
+## Gambar
+
+| Kemampuan | Status | Catatan | Sumber |
+| --- | --- | --- | --- |
+| Kecerahan, kontras, saturasi, filter siap pakai | Diuji | | [3] |
+| Green screen | Diuji | Tes otomatis | [3] |
+| Hapus latar tanpa green screen | Belum dibuat | Butuh model segmentasi yang ringan | [3] |
+| Ketajaman, rona, white balance | Belum dibuat | | [3] |
+| Efek wajah, masker, avatar | Belum dibuat | | [3] |
+
+## Audio
+
+| Kemampuan | Status | Catatan | Sumber |
+| --- | --- | --- | --- |
+| Mikrofon dan suara komputer, volume, bisu, level | Diuji | Dengan PulseAudio | [1], [4] |
+| Peredam bising | Diuji | Tes otomatis | [4] |
+| Mono, tunda, pantauan headphone | Belum diuji | Perhitungannya ada di tes otomatis | [4] |
+| Efek suara sendiri | Diuji | Tes otomatis | [3] |
+| Peredam gema | Belum dibuat | Pakai headphone | [4] |
+
+## Chat, gift, dan interaksi
+
+| Kemampuan | Status | Catatan | Sumber |
+| --- | --- | --- | --- |
+| Panel chat, gift, pengikut, suka, penonton | Belum diuji | Diuji dengan data tiruan, belum dengan LIVE nyata | [2], [8] |
+| Jendela mengambang, tembus pandang, selalu di atas | Diuji | Di X11. Wayland membatasi "selalu di atas" | [2] |
+| Klik tembus ke game | Belum diuji | | [2] |
+| Nama asli, koin, jumlah, dan pengirim gift | Diuji | Dengan kejadian uji | [2] |
+| Gambar dan suara sendiri per gift | Belum diuji | | [2] |
+| Alert, kotak chat, target, peringkat | Diuji | Tes otomatis dan kejadian uji | [1], [2] |
+| Hitung mundur dan jam | Diuji | Tes otomatis | [1] |
+| Polling lewat nomor di chat | Diuji | Tes otomatis | [2] |
+| Sembunyikan kata | Diuji | Hanya di tampilan Zionly | [4] |
+| Polling resmi, kotak harta, game interaktif | Dibatasi TikTok | | [2], [6] |
+| Co-host, multi-guest, match, Play Together | Dibatasi TikTok | | [2], [6] |
+| Bisukan atau blokir penonton, moderator | Dibatasi TikTok | Lewat aplikasi TikTok | [4] |
+
+## Keluaran
+
+| Kemampuan | Status | Catatan | Sumber |
+| --- | --- | --- | --- |
+| Siaran RTMP dan sambung ulang | Diuji | Server lokal | [7] |
+| Siaran ke TikTok sungguhan | Belum diuji | Butuh akun dengan akses LIVE | [7] |
+| Rekam MP4, terpisah dari siaran | Diuji | | [2] |
+| 720p dan 1080p, 30 dan 60 fps | Diuji | 1080p30. 60 fps belum diukur | [4] |
+| Encoder prosesor x264 | Diuji | | |
+| Encoder NVIDIA, AMD, Intel, VA-API, Media Foundation | Belum diuji | Tidak ada GPU di mesin uji. Yang gagal otomatis dilewati | [4] |
+| HEVC | Belum dibuat | | [4] |
+| Status CPU, memori, bitrate, frame hilang | Diuji | | [4] |
+| Pintasan global | Belum diuji | | [4] |
+| Sorotan dan putar ulang | Belum dibuat | | [2] |
+
+## Gambar gift
+
+Tiga puluh empat gambar sudah ada:
+
+Rose, Heart, Hand Hearts, Finger Heart, Ice Cream Cone, Thumbs Up, Doughnut, Cap, Paper Crane, Sunglasses, Confetti, Perfume, Star, Football, Mic, Coffee, Cake Slice, Rainbow, Lightning, Crown, Whale, Lion, Rocket, Castle, Balloon, Gem, Swan, Fireworks, Car, Train, Galaxy, Money Gun, Game Controller, dan Bear.
+
+Gift lain, termasuk yang memakai nama merek atau tokoh, tampil dengan ikon kado dan nama aslinya. Daftar gift TikTok berbeda per wilayah dan terus berubah, jadi cakupannya tidak akan pernah penuh.
+
+## Sumber riset
+
+1. [iTechGuides](https://www.itechguides.com/)
+2. [TikFinity: How to use TikTok LIVE Studio](https://blog.tikfinity.com/how-to-use-tiktok-live-studio)
+3. [TokTutorials](https://toktutorials.com/)
+4. [FrenzyFusion: TikTok LIVE Studio](https://frenzyfusion.com/guides/tiktok-live-studio) dan [Eklipse](https://blog.eklipse.gg/)
+5. [TSL Agency: dual layout](https://tslagency.co.uk/)
+6. [TikLiveGames](https://tiklivegames.io/)
+7. [Restream: Connect TikTok](https://support.restream.io/en/articles/6721574-connect-tiktok-to-restream)
+8. [TikTok-Live-Connector](https://github.com/zerodytrash/TikTok-Live-Connector) dan [Euler Stream](https://www.eulerstream.com/)

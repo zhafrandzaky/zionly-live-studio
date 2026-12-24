@@ -1,0 +1,44 @@
+# TikTok: apa yang bisa, apa yang tidak, dan risikonya
+
+TikTok tidak menyediakan API publik untuk LIVE. [Daftar produk developernya](https://developers.tiktok.com/) tidak mencantumkan chat, gift, atau stream key LIVE. Semua cara di bawah ini tidak resmi, kecuali mengisi stream key sendiri.
+
+## Stream key
+
+| Cara | Status | Risiko |
+| --- | --- | --- |
+| Isi server dan key sendiri | Resmi. Selalu bisa bila akun punya aksesnya. | Tidak ada tambahan |
+| Tombol Buka TikTok | Tidak resmi. Membuka halaman TikTok yang asli di jendela peramban; pengguna login dan memulai LIVE sendiri. Zionly hanya membaca jawaban halaman itu. | Bisa rusak saat TikTok mengubah halaman. TikTok dapat menganggapnya pelanggaran ketentuan. |
+
+Repositori `tiktok-stream-key-generator` juga punya cara lain: memanggil alamat internal TikTok dengan identitas aplikasi TikTok LIVE Studio. Cara itu sengaja tidak dipakai. Ia mengaku sebagai aplikasi resmi untuk meminta key yang tidak ditawarkan kepada akun tersebut, sehingga melewati syarat akses TikTok dan membahayakan akun pengguna.
+
+Bila TikTok hanya menawarkan aplikasi LIVE Studio untuk sebuah akun, Zionly mengatakannya apa adanya.
+
+Yang disimpan:
+
+- Sesi login ada di profil peramban terpisah, di folder data Zionly pada komputer itu. Bisa dihapus dari Pengaturan.
+- Stream key hanya ada di memori. Selama siaran, key juga terlihat di daftar proses komputer, karena FFmpeg menerimanya sebagai argumen. Jangan siaran dari komputer yang dipakai bersama orang yang tidak dipercaya.
+
+## Chat dan gift
+
+| Cara | Kelebihan | Kekurangan |
+| --- | --- | --- |
+| Halaman LIVE | Tanpa akun dan API key | Menjalankan Chrome tanpa jendela, jadi lebih berat. Bisa dihentikan captcha atau perubahan halaman. |
+| Euler Stream | Ringan dan stabil | Layanan pihak ketiga. Butuh API key dan punya batas pemakaian. Nama akun yang ditonton diketahui layanan itu. |
+
+Keduanya hanya membaca LIVE yang bisa dilihat siapa saja. Zionly tidak mengirim chat dan tidak memakai login pengguna untuk membacanya. Bila captcha muncul, Zionly berhenti dan memberi tahu.
+
+Kode kedua cara ini ada di `crates/tiktok` dan mengisi `Feed` yang sama, jadi sumber baru bisa ditambahkan tanpa mengubah antarmuka.
+
+## Yang tidak bisa dibuat dari luar aplikasi TikTok
+
+- Login dan pemeriksaan akses LIVE di dalam Zionly
+- Judul, topik, dan sampul LIVE. Isi saat memulai LIVE di halaman TikTok.
+- Co-host, multi-guest, dan match
+- Kotak harta, game interaktif resmi, dan langganan
+- Memblokir atau membisukan penonton di TikTok. Penyaringan kata di Zionly hanya berlaku untuk tampilan Zionly.
+- Analitik resmi
+- Satu LIVE yang tampil potret dan lanskap sekaligus. Satu stream key hanya membawa satu gambar. Mode dual Zionly merekam keduanya, atau mengirim kanvas kedua ke server RTMP lain.
+
+## Status uji
+
+Pembaca pesan diuji dengan data buatan yang mengikuti format TikTok dan Euler Stream, serta halaman tiruan di Chrome sungguhan. Sambungan ke LIVE TikTok yang nyata dan pengambilan stream key dari akun nyata **belum diuji**.

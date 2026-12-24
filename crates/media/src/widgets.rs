@@ -262,6 +262,6 @@ mod tests {
         assert_eq!(t.alert((900, 200), &e, [255; 4], &st, Some(&Frame::solid(3, 900, [9; 4]))).w, 900);
         t.chat_box((760, 168), [row].iter(), [255; 4], &st);
         t.ranking((640, 172), &[(long.clone(), u64::MAX)], [255; 4], &st);
-        t.poll((820, 216), &long, &[long.clone()], &[], [255; 4], &st);
+        t.poll((820, 216), &long, std::slice::from_ref(&long), &[], [255; 4], &st);
     }
 }

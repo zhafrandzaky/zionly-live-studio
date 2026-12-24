@@ -43,7 +43,12 @@ impl Slot {
         *self.error.lock() = None;
     }
     pub fn fail(&self, m: impl Into<String>) {
-        *self.error.lock() = Some(m.into());
+        let m = m.into();
+        let mut e = self.error.lock();
+        if e.as_ref() != Some(&m) {
+            log::warn!("sumber: {m}");
+        }
+        *e = Some(m);
     }
     pub fn stopped(&self) -> bool {
         self.stop.load(Ordering::Relaxed)
@@ -358,13 +363,13 @@ fn device(slot: &Slot, kind: &Kind, fps: u32, attempt: usize) -> Result<()> {
 }
 
 fn portal(slot: &Slot, fps: u32) -> Result<()> {
-    let (mut child, _keep) = platform::portal_capture(fps)?;
-    let (out, err) = (child.stdout.take().context("stdout")?, child.stderr.take().context("stderr")?);
+    let platform::Portal { mut child, size: (w, h), session: _session } = platform::portal_capture(fps)?;
+    let (mut out, err) = (child.stdout.take().context("stdout")?, child.stderr.take().context("stderr")?);
     let err = std::thread::spawn(move || last_line(err));
     slot.hold(child);
-    let mut r = BufReader::with_capacity(1 << 20, out);
-    while let Ok(Some(f)) = read_pnm(&mut r) {
-        slot.publish(f);
+    let mut data = vec![0; w * h * 4];
+    while out.read_exact(&mut data).is_ok() {
+        slot.publish(Frame::new(w, h, data.clone()));
     }
     slot.release();
     anyhow::bail!("berbagi layar berakhir: {}", err.join().unwrap_or_default())

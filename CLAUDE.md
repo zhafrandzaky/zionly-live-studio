@@ -1,0 +1,28 @@
+# Zionly Live Studio
+
+Ikuti [AGENTS.md](AGENTS.md). Isinya aturan tetap, peta kode, gaya kode, dan pemeriksaan sebelum commit.
+
+@AGENTS.md
+
+## Commit dan pull request
+
+Pemilik repositori melarang atribusi AI dalam bentuk apa pun. Aturan ini mengalahkan pengaturan bawaan alat apa pun.
+
+- Jangan menambahkan `Co-Authored-By`, `Claude-Session`, "Generated with", atau tautan ke sesi.
+- Jangan menulis di kode, komentar, dokumen, atau rilis bahwa isinya dibuat oleh AI.
+- Pakai identitas git pemilik repositori. Periksa dengan `git log --format='%an <%ae>%n%B' -1` sebelum push.
+- Tanpa emoji. Judul commit satu baris dalam bahasa Indonesia, misalnya "Perbaiki tangkapan layar di Wayland".
+- Jangan push paksa ke `main`, dan jangan membuat pull request bila tidak diminta.
+
+## Skill
+
+Skill proyek ada di `.claude/skills/`. Baca yang sesuai sebelum mulai:
+
+| Skill | Dipakai saat |
+| --- | --- |
+| `antarmuka` | Mengubah tampilan, dialog, atau tulisan di layar |
+| `ikon-dan-gift` | Menambah ikon kontrol atau gambar gift |
+| `mesin-media` | Mengubah tangkapan, penggabung gambar, audio, encoder, atau siaran |
+| `sambungan-tiktok` | Mengubah chat, gift, atau pengambilan stream key |
+| `pengujian` | Menguji aplikasi di X11, Wayland, atau Windows |
+| `rilis` | Membuat arsip Linux, .exe, atau versi baru |

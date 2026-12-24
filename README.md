@@ -1,0 +1,92 @@
+<img src="assets/brand/icon-256.png" width="88" alt="Logo Zionly">
+
+# Zionly Live Studio
+
+Studio siaran langsung native untuk Linux dan Windows, ditulis dengan Rust. Fungsi dan alur kerjanya mengikuti kebutuhan streamer TikTok LIVE: adegan, sumber, overlay, chat, gift, rekaman, dan siaran potret, lanskap, atau keduanya sekaligus.
+
+Zionly bukan produk TikTok dan tidak berafiliasi dengan TikTok. Logo, ikon, gambar gift, dan tampilannya dibuat sendiri.
+
+## Yang bisa dilakukan
+
+- Adegan dengan templat, transisi memudar atau bergeser, dan potret kecil
+- Kamera, capture card, layar, jendela, gambar, video, teks, warna, dan halaman web
+- Alert gift dan pengikut baru, kotak chat, target, peringkat gift, polling chat, hitung mundur, dan jam
+- Pindah, ubah ukuran, potong, dan putar langsung di pratinjau; filter warna dan green screen
+- Audio mixer dengan peredam bising, tunda suara, mono, dan pantauan di headphone
+- Mode dual: kanvas potret dan lanskap aktif bersamaan dengan tata letak masing-masing
+- Panel chat dan gift, dan jendela chat mengambang yang bisa tembus pandang
+- Rekam MP4 dan siaran RTMP atau RTMPS yang menyambung ulang sendiri
+- Encoder NVIDIA, AMD, Intel, VA-API, Media Foundation, atau x264
+
+Daftar lengkap beserta status ujinya ada di [docs/fitur.md](docs/fitur.md).
+
+## Pasang di Linux
+
+Butuh prosesor x86_64, glibc 2.28 ke atas, dan FFmpeg. Itu mencakup Ubuntu 20.04, Linux Mint 20, Debian 10, Fedora 29, serta Arch, CachyOS, Manjaro, dan openSUSE Tumbleweed terbaru.
+
+1. Unduh `zionly-live-studio-*-linux-x86_64.tar.gz` dari halaman Releases, atau dari Artifacts di tab Actions.
+2. Ekstrak, lalu jalankan `./pasang.sh`. Tidak perlu sudo.
+3. Buka Zionly Live Studio dari menu aplikasi.
+
+Untuk mencopot, jalankan `./pasang.sh hapus`.
+
+Paket yang perlu ada:
+
+| Distro | Wajib | Untuk tangkapan layar di Wayland |
+| --- | --- | --- |
+| Arch, CachyOS, Manjaro | `ffmpeg` | `gstreamer gst-plugins-base gst-plugin-pipewire` |
+| Ubuntu, Mint, Debian | `ffmpeg` | `gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-pipewire` |
+| Fedora | `ffmpeg` dari RPM Fusion | `gstreamer1 gstreamer1-plugins-base pipewire-gstreamer` |
+| openSUSE | `ffmpeg` | `gstreamer gstreamer-plugins-base gstreamer-plugin-pipewire` |
+
+Chrome, Chromium, Edge, atau Brave dibutuhkan untuk sumber halaman web, chat LIVE, dan pengambilan stream key. Fitur lain berjalan tanpa peramban. Chromium versi Snap dan Flatpak tidak bisa dipakai karena dibatasi dari folder data aplikasi.
+
+Pengguna Arch juga bisa membangun paketnya sendiri dengan `cd packaging/arch && makepkg -si`.
+
+### Wayland
+
+Di sesi Wayland, layar dan jendela dipilih lewat dialog dari desktop. Dua hal dibatasi oleh Wayland, bukan oleh Zionly:
+
+- Jendela chat tidak bisa menaruh dirinya selalu di atas. Di KDE, klik kanan judul jendela lalu pilih Keep Above. Cara lain: nyalakan "Jalankan lewat XWayland" di Pengaturan, lalu buka ulang aplikasi.
+- Pintasan global hanya terbaca saat jendela Zionly atau aplikasi X11 sedang aktif.
+
+## Pasang di Windows
+
+Butuh Windows 10 versi 1903 ke atas, 64-bit.
+
+1. Buka Terminal dan jalankan `winget install Gyan.FFmpeg`.
+2. Unduh `zionly-live-studio.exe`, taruh di folder mana saja, lalu buka.
+
+SmartScreen akan memperingatkan karena berkasnya belum ditandatangani. Pilih "More info", lalu "Run anyway".
+
+## Memulai LIVE di TikTok
+
+TikTok harus memberi akun Anda akses LIVE dengan stream key. Zionly tidak bisa membukakan akses itu.
+
+1. Tekan **Mulai LIVE**.
+2. Tekan **Buka TikTok**, login di jendela TikTok, lalu mulai LIVE di sana. Bila TikTok memberi stream key, isiannya terisi sendiri. Cara ini tidak resmi dan bisa berhenti bekerja.
+3. Atau tempel alamat server dan stream key yang Anda punya. Cara ini selalu bisa dipakai.
+
+Sambungan chat dan gift juga tidak resmi. Baca risikonya di [docs/tiktok.md](docs/tiktok.md).
+
+## Bila ada masalah
+
+Jalankan `zionly-live-studio --periksa`, atau tekan **Salin laporan perangkat** di Pengaturan. Isinya versi FFmpeg, encoder, kamera, layar, dan audio, tanpa akun atau kunci. Log ada di:
+
+- Linux: `~/.local/share/zionly-live-studio/aplikasi.log`
+- Windows: `%APPDATA%\zionly-live-studio\aplikasi.log`
+
+## Membangun dari kode
+
+Butuh Rust 1.95 ke atas dan FFmpeg.
+
+```sh
+cargo run --release
+cargo test --workspace
+```
+
+Baca [CLAUDE.md](CLAUDE.md) dan [AGENTS.md](AGENTS.md) sebelum mengubah kode, dan [DESIGN.md](DESIGN.md) sebelum mengubah tampilan. Dokumen lain ada di [docs/](docs/).
+
+## Lisensi
+
+Lisensi kode belum ditentukan, jadi semua hak masih pada pemilik repositori. Huruf Plus Jakarta Sans memakai [SIL Open Font License](assets/PlusJakartaSans-OFL.txt).

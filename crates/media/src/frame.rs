@@ -61,6 +61,19 @@ pub fn halve(src: &[u8], sw: usize, sh: usize) -> (usize, usize, Vec<u8>) {
 
 const MAX_SIDE: usize = 8192;
 
+/// Satu piksel RGBA mulai dari bita ke-`i`.
+#[inline]
+pub(crate) fn pixel(data: &[u8], i: usize) -> [u8; 4] {
+    let d = &data[i..i + 4];
+    [d[0], d[1], d[2], d[3]]
+}
+
+#[inline]
+#[expect(clippy::unwrap_used, reason = "potongannya selalu tepat empat bita")]
+pub(crate) fn pixel_mut(data: &mut [u8], i: usize) -> &mut [u8; 4] {
+    (&mut data[i..i + 4]).try_into().unwrap()
+}
+
 /// Membaca satu gambar PAM (P7, RGBA) atau PPM (P6, RGB). `None` di akhir aliran.
 pub fn read_pnm(r: &mut impl BufRead) -> io::Result<Option<Frame>> {
     let bad = |m: &str| io::Error::new(io::ErrorKind::InvalidData, m.to_owned());

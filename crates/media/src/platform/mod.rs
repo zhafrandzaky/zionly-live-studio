@@ -8,6 +8,14 @@ mod windows;
 #[cfg(windows)]
 pub use windows::*;
 
+/// Tangkapan portal desktop yang sedang berjalan. Keluarannya RGBA mentah berukuran tetap.
+pub struct Portal {
+    pub child: std::process::Child,
+    pub size: (usize, usize),
+    /// Sesi berbagi layar berakhir begitu nilai ini dibuang.
+    pub session: Box<dyn std::any::Any + Send>,
+}
+
 /// Perangkat, monitor, atau jendela yang bisa dipilih.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Choice {
