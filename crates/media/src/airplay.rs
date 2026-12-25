@@ -206,17 +206,10 @@ fn show(slot: &Arc<Slot>, from: impl Read + Send + 'static, fps: u32) -> Result<
     std::thread::spawn(move || {
         let mut r = BufReader::with_capacity(1 << 18, from);
         loop {
-            match unit(&mut r) {
-                Ok(Some(u)) => {
-                    if tx.send(u).is_err() {
-                        break;
-                    }
-                }
-                Ok(None) => break,
-                Err(e) => {
-                    log::warn!("gambar iPhone: {e:#}");
-                    break;
-                }
+            let Some(u) = unit(&mut r).transpose() else { break };
+            let last = u.is_err();
+            if tx.send(u).is_err() || last {
+                break;
             }
         }
     });
@@ -225,7 +218,7 @@ fn show(slot: &Arc<Slot>, from: impl Read + Send + 'static, fps: u32) -> Result<
         // Gambar langsung diteruskan begitu utuh, tanpa menunggu gambar berikutnya.
         let r = if p.whole { rx.recv_timeout(QUIET) } else { rx.recv().map_err(|_| RecvTimeoutError::Disconnected) };
         match r {
-            Ok(u) => p.add(&u)?,
+            Ok(u) => p.add(&u?)?,
             Err(RecvTimeoutError::Timeout) => p.flush()?,
             Err(RecvTimeoutError::Disconnected) => return p.flush(),
         }
@@ -335,22 +328,21 @@ mod tests {
         let s = slot.clone();
         let t = std::thread::spawn(move || receive(&s, stand_in(), &video, &audio, 30));
         let width = |w| until(|| slot.frame.lock().as_ref().is_some_and(|f| f.w == w));
-        // Dibuka seperti berkas biasa, sama dengan cara GStreamer menulisnya.
-        let open = |to: &str| {
-            let end = Instant::now() + Duration::from_secs(10);
-            loop {
-                match std::fs::File::create(to) {
-                    Err(_) if Instant::now() < end => std::thread::sleep(Duration::from_millis(20)),
-                    r => return r.unwrap(),
-                }
-            }
-        };
+        // Sekali buka harus langsung berhasil, karena GStreamer tidak mencoba lagi.
+        let open = |to: &str| std::fs::OpenOptions::new().write(true).open(to).unwrap();
         let mut phone = open(&to_video);
         phone.write_all(&units("360x640", 2)).unwrap();
         assert!(width(360), "gambar tegak tidak muncul");
         // Satu gambar saja sudah harus tampil, tanpa menunggu gambar berikutnya.
         phone.write_all(&units("640x360", 1)).unwrap();
         assert!(width(640), "gambar mendatar tidak muncul");
+        // iPhone yang langsung menyambung ulang tidak boleh ditolak selama sambungan lamanya masih dibereskan.
+        for size in ["360x640", "480x270"] {
+            drop(phone);
+            phone = open(&to_video);
+            phone.write_all(&units(size, 1)).unwrap();
+        }
+        assert!(width(480), "gambar setelah menyambung ulang tidak muncul");
         let mut sound = open(&to_audio);
         sound.write_all(&[0, 64, 0, 192, 0, 64]).unwrap();
         sound.write_all(&[0, 192]).unwrap();

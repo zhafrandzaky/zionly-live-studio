@@ -13,7 +13,7 @@ use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, HDC, HMONITOR};
 use windows::Win32::Storage::FileSystem::PIPE_ACCESS_INBOUND;
 use windows::Win32::System::Pipes::{
-    ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
+    ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowTextW, IsIconic, IsWindowVisible};
 use windows::core::{BOOL, HSTRING};
@@ -41,7 +41,8 @@ pub fn tie_to_us(_: &mut std::process::Command) {}
 /// Saluran bernama tempat program lain menulis seolah ke berkas biasa.
 pub struct Pipe {
     name: String,
-    handle: OwnedHandle,
+    /// Selalu sudah siap disambungi, supaya penulis baru tidak ditolak selama yang lama masih dibaca.
+    next: Mutex<OwnedHandle>,
 }
 
 impl Pipe {
@@ -49,30 +50,30 @@ impl Pipe {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         // Garis miring biasa juga diterima Windows, dan tidak perlu digandakan di dalam perintah GStreamer.
         let name = format!("//./pipe/zionly-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
+        let next = Mutex::new(Self::door(&name)?);
+        Ok(Self { name, next })
+    }
+    fn door(name: &str) -> std::io::Result<OwnedHandle> {
         let mode = PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS;
-        // SAFETY: namanya hidup selama panggilan, dan pegangannya langsung dimiliki `OwnedHandle`.
-        let handle = unsafe {
-            let h = CreateNamedPipeW(&HSTRING::from(&name), PIPE_ACCESS_INBOUND, mode, 1, 0, 1 << 20, 0, None);
-            anyhow::ensure!(!h.is_invalid(), windows::core::Error::from_thread());
-            OwnedHandle::from_raw_handle(h.0)
-        };
-        Ok(Self { name, handle })
+        // SAFETY: namanya hidup selama panggilan, dan pegangan yang sah langsung dimiliki `OwnedHandle`.
+        unsafe {
+            let h = CreateNamedPipeW(&HSTRING::from(name), PIPE_ACCESS_INBOUND, mode, PIPE_UNLIMITED_INSTANCES, 0, 1 << 20, 0, None);
+            if h.is_invalid() { Err(std::io::Error::last_os_error()) } else { Ok(OwnedHandle::from_raw_handle(h.0)) }
+        }
     }
     pub fn address(&self) -> String {
         self.name.clone()
     }
     /// Menunggu penulis berikutnya. Bacaannya berakhir saat penulis itu selesai.
     pub fn accept(&self) -> std::io::Result<std::fs::File> {
-        let h = HANDLE(self.handle.as_raw_handle());
-        // SAFETY: pegangannya milik `self` dan masih terbuka. Memutus saluran yang belum tersambung tidak berakibat apa-apa.
-        unsafe {
-            let _ = DisconnectNamedPipe(h);
-            match ConnectNamedPipe(h, None) {
-                Err(e) if e.code() != ERROR_PIPE_CONNECTED.to_hresult() => return Err(e.into()),
-                _ => {}
-            }
+        let mut next = self.next.lock();
+        // SAFETY: pegangannya dijaga kunci di atas dan masih terbuka.
+        if let Err(e) = unsafe { ConnectNamedPipe(HANDLE(next.as_raw_handle()), None) }
+            && e.code() != ERROR_PIPE_CONNECTED.to_hresult()
+        {
+            return Err(e.into());
         }
-        Ok(self.handle.try_clone()?.into())
+        Ok(std::mem::replace(&mut *next, Self::door(&self.name)?).into())
     }
 }
 

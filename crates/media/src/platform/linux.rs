@@ -42,7 +42,11 @@ pub fn tie_to_us(c: &mut std::process::Command) {
 }
 
 /// Saluran bernama tempat program lain menulis seolah ke berkas biasa.
-pub struct Pipe(tempfile::TempDir);
+pub struct Pipe {
+    dir: tempfile::TempDir,
+    /// Pembaca yang selalu terbuka. Tanpa ini, penulis yang datang di sela pergantian pembaca akan dihentikan sistem.
+    _reader: std::fs::File,
+}
 
 impl Pipe {
     pub fn new() -> Result<Self> {
@@ -50,10 +54,13 @@ impl Pipe {
         let path = std::ffi::CString::new(dir.path().join("p").into_os_string().into_encoded_bytes())?;
         // SAFETY: `path` adalah teks C yang sah dan hidup selama panggilan.
         anyhow::ensure!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) } == 0, std::io::Error::last_os_error());
-        Ok(Self(dir))
+        let mut o = std::fs::OpenOptions::new();
+        std::os::unix::fs::OpenOptionsExt::custom_flags(o.read(true), libc::O_NONBLOCK);
+        let _reader = o.open(dir.path().join("p"))?;
+        Ok(Self { dir, _reader })
     }
     pub fn address(&self) -> String {
-        self.0.path().join("p").to_string_lossy().into_owned()
+        self.dir.path().join("p").to_string_lossy().into_owned()
     }
     /// Menunggu penulis berikutnya. Bacaannya berakhir saat penulis itu selesai.
     pub fn accept(&self) -> std::io::Result<std::fs::File> {
