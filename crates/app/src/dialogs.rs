@@ -740,8 +740,8 @@ fn gifts(ui: &mut Ui, p: &mut Project) -> Next {
                 icons::gift(ui, &g.gift, 26.0);
                 ui.add(TextEdit::singleline(&mut g.gift).hint_text("Nama gift").char_limit(60).desired_width(120.0));
                 let mut choose = |label: &str, slot: &mut Option<std::path::PathBuf>, kind: &str, ext: &[&str]| {
-                    let name = slot.as_ref().and_then(|f| f.file_name()).map(|n| n.to_string_lossy().chars().take(14).collect::<String>());
-                    if ui.button(name.unwrap_or_else(|| label.into())).clicked() {
+                    let name = slot.as_ref().and_then(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned());
+                    if ui.add_sized([96.0, 28.0], egui::Button::new(name.unwrap_or_else(|| label.into())).truncate()).clicked() {
                         *slot = rfd::FileDialog::new().add_filter(kind, ext).pick_file();
                     }
                 };

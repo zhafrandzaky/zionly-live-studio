@@ -24,6 +24,7 @@ jobs:
           Copy-Item assets/PlusJakartaSans-OFL.txt paket/LISENSI-HURUF.txt
           Copy-Item assets/model/LISENSI.txt paket/LISENSI-MODEL.txt
           Copy-Item assets/ponsel/LISENSI.txt paket/LISENSI-SCRCPY.txt
+          Copy-Item packaging/lisensi/SONORA.txt paket/LISENSI-SONORA.txt
           Compress-Archive paket/* "zionly-live-studio-$($env:GITHUB_REF_NAME.TrimStart('v'))-windows-x86_64.zip"
       - uses: actions/upload-artifact@v7
         with:

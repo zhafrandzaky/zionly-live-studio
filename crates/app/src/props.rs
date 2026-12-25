@@ -43,7 +43,7 @@ pub fn pick(ui: &mut Ui, id: &str, list: &[Choice], current: &mut String) -> Opt
     chosen
 }
 
-const WIDTH: f32 = 300.0;
+const WIDTH: f32 = 310.0;
 const MARGIN: f32 = 14.0;
 
 /// Sisi pratinjau yang paling sedikit menutupi sumber yang sedang diatur. Bila sama, sisi kiri, dekat daftar sumber.
@@ -163,6 +163,7 @@ fn style(ui: &mut Ui, s: &mut TextStyle, full: bool) {
         row(ui, "Latar", |ui| color(ui, &mut s.background));
         row(ui, "Garis tepi", |ui| {
             color(ui, &mut s.outline_color);
+            ui.spacing_mut().slider_width = 84.0;
             ui.add(Slider::new(&mut s.outline, 0.0..=20.0).max_decimals(0));
         });
     }
@@ -510,6 +511,20 @@ fn face(ui: &mut Ui, look: &mut Option<FaceLook>) {
 }
 
 fn look(ui: &mut Ui, i: &mut Item) {
+    use Kind::{Alert, ChatBox, Clock, Color, Goal, Poll, Ranking, Text, Timer};
+    // Gambar yang dibuat aplikasi sendiri tidak memuat orang atau green screen.
+    let drawn = matches!(
+        i.kind,
+        Text { .. }
+            | Color { .. }
+            | Timer { .. }
+            | Clock { .. }
+            | Goal { .. }
+            | Alert { .. }
+            | ChatBox { .. }
+            | Ranking { .. }
+            | Poll { .. }
+    );
     let l = &mut i.look;
     section(ui, "Tampilan");
     row(ui, "Kejelasan", |ui| {
@@ -567,6 +582,9 @@ fn look(ui: &mut Ui, i: &mut Item) {
             percent(ui, &mut l.sharpness);
         });
     });
+    if drawn {
+        return;
+    }
     egui::CollapsingHeader::new("Latar kamera").id_salt("latar").show(ui, |ui| {
         let now = l.backdrop.map(|b| b.mode);
         ui.horizontal(|ui| {

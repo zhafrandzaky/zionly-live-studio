@@ -56,6 +56,9 @@ fn style(s: &mut egui::Style) {
     s.spacing.interact_size.y = 28.0;
     s.spacing.window_margin = Margin::same(18);
     s.spacing.slider_width = 130.0;
+    // Gagang gulir tetap terlihat, supaya jelas masih ada isi di bawah.
+    s.spacing.scroll.dormant_handle_opacity = 0.5;
+    s.spacing.scroll.floating_allocated_width = 10.0;
     let v = &mut s.visuals;
     v.slider_trailing_fill = true;
     v.panel_fill = PANEL;

@@ -321,8 +321,7 @@ fn run_once(
             if let Some(code) = child.0.try_wait()? {
                 break Some(code);
             }
-            let dropped = video.dropped(id);
-            {
+            if let Some(dropped) = video.dropped(id) {
                 let mut s = st.lock();
                 if matches!(s.state, State::Running | State::Finishing) {
                     s.dropped = dropped0 + dropped.saturating_sub(warmup);

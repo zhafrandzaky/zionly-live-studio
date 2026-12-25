@@ -317,9 +317,13 @@ fn last_line(mut r: impl Read) -> String {
 }
 
 fn device(slot: &Slot, kind: &Kind, fps: u32, attempt: usize) -> Result<()> {
-    anyhow::ensure!(ffmpeg::wait_available(), "FFmpeg belum terpasang");
     let mut kind = kind.clone();
+    if let Kind::Camera { device, .. } = &kind {
+        anyhow::ensure!(!device.is_empty(), "Pilih kamera di pengaturan sumber ini");
+    }
+    anyhow::ensure!(ffmpeg::wait_available(), "FFmpeg belum terpasang");
     if let Kind::Window { id, title } = &mut kind {
+        anyhow::ensure!(!id.is_empty() || !title.is_empty(), "Pilih jendela di pengaturan sumber ini");
         // Id jendela berganti setiap kali aplikasinya dibuka, jadi cocokkan judulnya bila perlu.
         let list = platform::windows();
         let w = list.iter().find(|w| w.id == *id).or(list.iter().find(|w| w.name == *title));
@@ -358,7 +362,24 @@ fn device(slot: &Slot, kind: &Kind, fps: u32, attempt: usize) -> Result<()> {
         }
     }
     slot.release();
-    anyhow::bail!("{}", err.join().unwrap_or_default())
+    anyhow::bail!("{}", explain(&kind, &err.join().unwrap_or_default()))
+}
+
+/// Mengubah pesan FFmpeg yang umum menjadi petunjuk. Pesan yang tidak dikenal tetap ditampilkan utuh.
+fn explain(kind: &Kind, said: &str) -> String {
+    let has = |words: &[&str]| words.iter().any(|w| said.contains(w));
+    if !matches!(kind, Kind::Camera { .. }) {
+        return format!("Tangkapan terhenti: {said}");
+    }
+    if has(&["No such file", "No such device", "Could not find video device"]) {
+        "Kamera tidak ditemukan. Sambungkan lagi atau pilih kamera lain.".into()
+    } else if has(&["busy", "Could not run graph"]) {
+        "Kamera sedang dipakai aplikasi lain. Tutup aplikasi itu, lalu tunggu sebentar.".into()
+    } else if has(&["Permission denied"]) {
+        "Sistem tidak mengizinkan kamera dibuka. Periksa izin kamera untuk akun ini.".into()
+    } else {
+        format!("Kamera tidak bisa dibuka: {said}")
+    }
 }
 
 fn portal(slot: &Slot, fps: u32) -> Result<()> {
@@ -463,6 +484,17 @@ pub fn accept(l: &TcpListener, stop: &AtomicBool, timeout: Duration) -> Option<s
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn camera_problems_say_what_to_do() {
+        let camera = |device: &str| Kind::Camera { device: device.into(), width: 640, height: 480, fps: 30 };
+        let empty = device(&Slot::default(), &camera(""), 30, 0).unwrap_err().to_string();
+        assert!(empty.starts_with("Pilih kamera"), "{empty}");
+        let missing = explain(&camera("/dev/video9"), "Error opening input files: No such file or directory");
+        assert!(missing.starts_with("Kamera tidak ditemukan"), "{missing}");
+        let odd = explain(&camera("/dev/video9"), "sesuatu yang baru");
+        assert!(odd.contains("sesuatu yang baru"), "{odd}");
+    }
 
     #[test]
     fn alerts_play_in_order_and_respect_the_filter() {

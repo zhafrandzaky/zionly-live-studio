@@ -50,8 +50,9 @@ impl VideoSinks {
             }
         }
     }
-    pub fn dropped(&self, id: u64) -> u64 {
-        self.0.lock().iter().find(|s| s.id == id).map_or(0, |s| s.dropped)
+    /// Kosong setelah tujuannya dilepas, supaya hitungan terakhir tidak tertimpa nol.
+    pub fn dropped(&self, id: u64) -> Option<u64> {
+        self.0.lock().iter().find(|s| s.id == id).map(|s| s.dropped)
     }
     fn wants(&self, o: Orientation) -> bool {
         self.0.lock().iter().any(|s| s.orientation == o)
@@ -520,7 +521,9 @@ mod tests {
             sinks.send(Orientation::Portrait, &Arc::new(vec![0; 4]), 1);
         }
         let written = std::thread::spawn(move || rx.iter().map(|m| m.repeat).sum::<u32>());
+        assert_eq!(sinks.dropped(1), Some(8));
         sinks.remove(1);
+        assert_eq!(sinks.dropped(1), None);
         assert_eq!(written.join().ok(), Some(10));
     }
 }

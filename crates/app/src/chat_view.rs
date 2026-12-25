@@ -97,6 +97,10 @@ fn collect<'a>(feed: &'a Feed, c: &ChatPrefs, wanted: impl Fn(Lane) -> bool) -> 
 
 /// Satu daftar yang selalu menempel ke kejadian terbaru.
 fn list(ui: &mut Ui, id: &str, rows: &[(&Row, u32)], skin: Skin, gifts: Gifts, empty: &str) {
+    // Gagang gulir hanya muncul saat dipakai, supaya tidak menutupi nilai koin.
+    let scroll = &mut ui.spacing_mut().scroll;
+    scroll.dormant_handle_opacity = 0.0;
+    scroll.floating_allocated_width = 0.0;
     ScrollArea::vertical().id_salt(id).auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 2.0;
         for (r, count) in rows {
