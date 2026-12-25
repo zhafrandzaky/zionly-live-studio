@@ -1,4 +1,5 @@
 //! Sumber gambar: proses tangkapan yang berjalan di latar dan gambar yang dibuat sendiri.
+use crate::airplay;
 use crate::audio::{ChanBuf, read_f32};
 use crate::ffmpeg;
 use crate::frame::{Frame, read_pnm};
@@ -83,6 +84,7 @@ pub fn capture_key(item: &Item) -> Option<String> {
         | Kind::Image { .. }
         | Kind::Web { .. }
         | Kind::Phone { .. }
+        | Kind::Iphone { .. }
         | Kind::Network { .. }) => Some(format!("{k:?}")),
         // Judul jendela bisa berubah sendiri (misalnya tab peramban), jadi hanya id yang menentukan.
         Kind::Window { id, .. } => Some(format!("Window {id}")),
@@ -270,7 +272,11 @@ fn capture(slot: &Arc<Slot>, kind: &Kind, fps: u32) {
             let page = web::Page { url, size: (*width, *height), mute: *mute };
             retry(slot, |_| web::run(slot, &page, fps));
         }
-        Kind::Phone { device, view, sound } => retry(slot, |_| phone::run(slot, device, *view, *sound, fps)),
+        Kind::Phone { device, view, sound, quality } => {
+            let ask = phone::Ask { view: *view, sound: *sound, quality: *quality, fps };
+            retry(slot, |_| phone::run(slot, device, ask));
+        }
+        Kind::Iphone { sound, quality } => retry(slot, |_| airplay::run(slot, *sound, *quality, fps)),
         Kind::Network { url, sound } => retry(slot, |_| network(slot, url, *sound)),
         Kind::Portal { .. } => {
             if let Err(e) = portal(slot, fps) {

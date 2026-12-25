@@ -106,11 +106,18 @@ pub enum Kind {
     Portal {
         request: u64,
     },
-    /// Ponsel Android lewat USB. Perangkat kosong berarti ponsel pertama yang tersambung.
+    /// Ponsel Android lewat USB atau Wi-Fi. Perangkat kosong berarti ponsel pertama yang tersambung.
     Phone {
         device: String,
         view: PhoneView,
         sound: bool,
+        #[serde(default)]
+        quality: PhoneQuality,
+    },
+    /// Layar iPhone atau iPad lewat AirPlay.
+    Iphone {
+        sound: bool,
+        quality: PhoneQuality,
     },
     /// Kamera IP atau aplikasi kamera yang memberi alamat RTSP, HTTP, RTMP, atau SRT.
     Network {
@@ -206,6 +213,16 @@ pub enum PhoneView {
     Front,
 }
 
+/// Besarnya gambar yang diminta dari ponsel.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum PhoneQuality {
+    /// Sisi panjang 1920 piksel, sama dengan kanvas siaran terbesar.
+    #[default]
+    Full,
+    /// Lebih kecil, untuk Wi-Fi yang lambat atau komputer yang sibuk.
+    Light,
+}
+
 impl Kind {
     pub fn label(&self) -> &'static str {
         match self {
@@ -214,6 +231,7 @@ impl Kind {
             Kind::Window { .. } => "Jendela atau game",
             Kind::Portal { .. } => "Layar (Wayland)",
             Kind::Phone { .. } => "Ponsel Android",
+            Kind::Iphone { .. } => "iPhone",
             Kind::Network { .. } => "Kamera jaringan",
             Kind::Image { .. } => "Gambar",
             Kind::Video { .. } => "Video",
@@ -231,7 +249,10 @@ impl Kind {
     }
     /// Sumber yang membawa suaranya sendiri.
     pub fn has_sound(&self) -> bool {
-        matches!(self, Kind::Video { .. } | Kind::Phone { sound: true, .. } | Kind::Network { sound: true, .. })
+        matches!(
+            self,
+            Kind::Video { .. } | Kind::Phone { sound: true, .. } | Kind::Iphone { sound: true, .. } | Kind::Network { sound: true, .. }
+        )
     }
     /// Ukuran di kanvas mengikuti isinya, bukan bingkai yang tetap.
     pub fn grows_with_content(&self) -> bool {
@@ -483,7 +504,7 @@ impl Item {
                 if self.kind.grows_with_content() {
                     p.w *= rw;
                     p.h *= rh;
-                } else if matches!(self.kind, Kind::Phone { .. }) {
+                } else if matches!(self.kind, Kind::Phone { .. } | Kind::Iphone { .. }) {
                     // Ponsel yang diputar tetap mengisi bagian kanvas yang sama besar, dan kembali seperti semula.
                     let (cw, ch) = o.size();
                     let share = (p.w / cw).max(p.h / ch);
@@ -726,6 +747,8 @@ pub struct Settings {
     pub encoder: String,
     pub record_dir: PathBuf,
     pub record_while_live: bool,
+    pub live_title: String,
+    pub live_topic: String,
     /// Rekaman memakai HEVC. Siaran selalu H.264 karena itu yang diterima TikTok.
     pub record_hevc: bool,
     /// Panjang putar ulang dalam detik, atau 0 bila mati.
@@ -763,6 +786,8 @@ impl Default for Settings {
             encoder: String::new(),
             record_dir: dirs::video_dir().or_else(dirs::home_dir).unwrap_or_default().join("Zionly"),
             record_while_live: false,
+            live_title: String::new(),
+            live_topic: String::new(),
             record_hevc: false,
             replay_secs: 0,
             replay_gift: 0,
@@ -977,7 +1002,7 @@ mod tests {
 
     #[test]
     fn a_rotated_phone_keeps_its_share_of_the_canvas() {
-        let mut i = Item::new(1, String::new(), Kind::Phone { device: String::new(), view: PhoneView::Screen, sound: false });
+        let mut i = Item::new(1, String::new(), Kind::Iphone { sound: false, quality: PhoneQuality::Full });
         i.sync_size((900, 1600), Orientation::Portrait);
         i.fit(Orientation::Portrait, false);
         let size = |i: &Item| i.pose[0].map(|p| (p.w.round(), p.h.round()));

@@ -33,6 +33,9 @@ Tambah entri di `ENCODERS` dalam `ffmpeg.rs`. Aplikasi mencobanya sungguhan saat
 - Dua proses tidak bisa berbagi satu sambungan PipeWire. Minta `open_pipe_wire_remote` dua kali.
 - `gst-launch -v` mencetak format ke stdout, jadi jangan dipakai bersama `fdsink`.
 
+- Semua sink di jalur UxPlay harus `async=false`. Tanpa itu, sink yang belum mendapat data menahan seluruh jalurnya dan tidak ada gambar.
+- Server scrcpy hanya menerima `video_bit_rate` berupa angka. Akhiran seperti `16M` ditolak.
+
 ## Ukur sebelum dan sesudah
 
 Pakai build rilis. Bandingkan waktu gambar di bilah atas dan CPU per thread (`top -H`). Thread `mesin` adalah penggabung gambar, `sumber` pembaca tangkapan, dan `keluaran` pengirim ke encoder.

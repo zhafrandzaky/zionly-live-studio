@@ -1,7 +1,7 @@
 //! Pengaturan sumber yang dipilih.
 use crate::app::{App, Devices};
 use crate::icons::{self, Icon};
-use crate::theme;
+use crate::{phones, theme};
 use eframe::egui::{self, Color32, ComboBox, DragValue, Pos2, Rect, RichText, ScrollArea, Slider, TextEdit, Ui};
 use zionly_domain::model::*;
 use zionly_media::platform::Choice;
@@ -170,7 +170,7 @@ fn style(ui: &mut Ui, s: &mut TextStyle, full: bool) {
 }
 
 /// Mengembalikan true bila `fresh` dipakai sebagai id baru.
-fn content(app: &App, ui: &mut Ui, i: &mut Item, d: &Devices, fresh: Id) -> bool {
+fn content(app: &mut App, ui: &mut Ui, i: &mut Item, d: &Devices, fresh: Id) -> bool {
     section(ui, "Isi");
     let mut used = false;
     let refresh = |ui: &mut Ui| {
@@ -221,46 +221,10 @@ fn content(app: &App, ui: &mut Ui, i: &mut Item, d: &Devices, fresh: Id) -> bool
                 used = true;
             }
         }
-        Kind::Phone { device, view, sound } => {
-            let found = app.phones.lock().clone();
-            match &found {
-                Some(Ok(list)) => {
-                    row(ui, "Ponsel", |ui| {
-                        // Kosong berarti ponsel pertama, jadi namanya langsung ditampilkan.
-                        let mut shown =
-                            if device.is_empty() { list.first().map(|c| c.id.clone()).unwrap_or_default() } else { device.clone() };
-                        if pick(ui, "ponsel", list, &mut shown).is_some() {
-                            *device = shown;
-                        }
-                    });
-                }
-                Some(Err(why)) => {
-                    ui.add(egui::Label::new(why).wrap().selectable(true));
-                }
-                None => app.find_phones(),
-            }
-            if ui.small_button("Cari lagi").clicked() {
-                app.find_phones();
-            }
-            row(ui, "Tampilkan", |ui| {
-                let name = |v| match v {
-                    PhoneView::Screen => "Layar",
-                    PhoneView::Back => "Kamera belakang",
-                    PhoneView::Front => "Kamera depan",
-                };
-                ComboBox::from_id_salt("tampilan-ponsel").selected_text(name(*view)).width(170.0).show_ui(ui, |ui| {
-                    for v in [PhoneView::Screen, PhoneView::Back, PhoneView::Front] {
-                        ui.selectable_value(view, v, name(v));
-                    }
-                });
-            });
-            ui.checkbox(sound, if *view == PhoneView::Screen { "Suara ponsel" } else { "Mikrofon ponsel" });
-            let about = if *view == PhoneView::Screen {
-                "Suara butuh Android 11 ke atas, dan ponselnya sendiri menjadi senyap."
-            } else {
-                "Kamera butuh Android 12 ke atas."
-            };
-            ui.add(egui::Label::new(RichText::new(about).size(12.0).color(theme::MUTED)).wrap());
+        Kind::Phone { device, view, sound, quality } => phones::android(app, ui, device, view, sound, quality),
+        Kind::Iphone { sound, quality } => {
+            let waiting = app.engine.waiting.lock().contains(&i.id);
+            phones::iphone(ui, waiting, sound, quality);
         }
         Kind::Network { url, sound } => {
             address(ui, url, "rtsp://192.168.1.20:8554/live");

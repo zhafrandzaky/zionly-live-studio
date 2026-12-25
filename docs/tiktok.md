@@ -18,6 +18,17 @@ Yang disimpan:
 - Sesi login ada di profil peramban terpisah, di folder data Zionly pada komputer itu. Bisa dihapus dari Pengaturan.
 - Stream key hanya ada di memori. Selama siaran, key juga terlihat di daftar proses komputer, karena FFmpeg menerimanya sebagai argumen. Jangan siaran dari komputer yang dipakai bersama orang yang tidak dipercaya.
 
+## Judul dan topik LIVE
+
+TikTok tidak menyediakan cara resmi untuk mengirimnya dari aplikasi lain. Zionly mengisikan keduanya di halaman TikTok yang dibuka lewat tombol Buka TikTok, di jendela yang terlihat dan dengan login pengguna sendiri. Kodenya ada di `live_form.rs` dan `live_form.js`.
+
+- Pilihan topik dibaca dari halaman itu, dengan menggulir daftarnya dan memakai pencariannya bila ada. Zionly tidak punya daftar topik sendiri.
+- Status di jendela Mulai LIVE dibaca ulang dari halaman, jadi "terisi" berarti nilainya memang ada di sana.
+- Bila isiannya tidak ditemukan, Zionly mengatakannya, dan pengguna mengisinya langsung di jendela TikTok.
+- Zionly tidak menekan tombol mulai LIVE di halaman itu.
+
+Risikonya sama dengan tombol Buka TikTok: bisa rusak saat halaman berubah, dan TikTok dapat menganggapnya otomasi yang tidak diizinkan.
+
 ## Chat dan gift
 
 | Cara | Kelebihan | Kekurangan |
@@ -32,7 +43,7 @@ Kode kedua cara ini ada di `crates/tiktok` dan mengisi `Feed` yang sama, jadi su
 ## Yang tidak bisa dibuat dari luar aplikasi TikTok
 
 - Login dan pemeriksaan akses LIVE di dalam Zionly
-- Judul, topik, dan sampul LIVE. Isi saat memulai LIVE di halaman TikTok.
+- Sampul LIVE. Isi saat memulai LIVE di halaman TikTok.
 - Co-host, multi-guest, dan match
 - Kotak harta, game interaktif resmi, dan langganan
 - Memblokir atau membisukan penonton di TikTok. Penyaringan kata di Zionly hanya berlaku untuk tampilan Zionly.
@@ -41,4 +52,4 @@ Kode kedua cara ini ada di `crates/tiktok` dan mengisi `Feed` yang sama, jadi su
 
 ## Status uji
 
-Pembaca pesan diuji dengan data buatan yang mengikuti format TikTok dan Euler Stream, serta halaman tiruan di Chrome sungguhan. Sambungan ke LIVE TikTok yang nyata dan pengambilan stream key dari akun nyata **belum diuji**.
+Pembaca pesan diuji dengan data buatan yang mengikuti format TikTok dan Euler Stream, serta halaman tiruan di Chrome sungguhan. Sambungan ke LIVE TikTok yang nyata pengambilan stream key, dan pengisian judul serta topik dengan akun nyata **belum diuji**.

@@ -1,0 +1,47 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  #daftar { display: none; height: 160px; overflow-y: auto; border: 1px solid; width: 260px }
+  #daftar li { height: 32px; list-style: none }
+</style>
+<nav><button>Home</button><button>Live title tips</button></nav>
+<form onsubmit="return false">
+  <div><span>LIVE title</span><div><input id="judul" maxlength="100" placeholder="Add a title"></div></div>
+  <div><span>Topic</span><div id="pilih" role="combobox" aria-haspopup="listbox" tabindex="0">Select</div></div>
+</form>
+<div id="popup">
+  <input id="cari" placeholder="Search" style="display: none">
+  <ul id="daftar"></ul>
+</div>
+<button>Save & Go LIVE</button>
+<script>
+  // Seperti isian React: nilai yang tidak lewat kejadian "input" dikembalikan ke yang lama.
+  let judul = "";
+  const kotak = document.getElementById("judul");
+  kotak.addEventListener("input", () => { judul = kotak.value = kotak.value.slice(0, 100); });
+  setInterval(() => { if (kotak.value !== judul) kotak.value = judul; }, 30);
+
+  const semua = Array.from({ length: 60 }, (_, i) => `Topik ${i + 1}`);
+  const pilih = document.getElementById("pilih"), daftar = document.getElementById("daftar"), cari = document.getElementById("cari");
+  let termuat = 0;
+  const isi = (nama) => {
+    for (const n of nama) {
+      const li = document.createElement("li");
+      li.setAttribute("role", "option");
+      li.textContent = n;
+      li.onclick = () => { pilih.textContent = n; tutup(); };
+      daftar.append(li);
+    }
+  };
+  const lagi = () => { isi(semua.slice(termuat, termuat + 15)); termuat += 15; };
+  const ulang = () => { daftar.replaceChildren(); termuat = 0; lagi(); };
+  const tutup = () => { daftar.style.display = cari.style.display = "none"; };
+  pilih.onclick = () => { daftar.style.display = cari.style.display = "block"; cari.value = ""; ulang(); };
+  daftar.onscroll = () => { if (!cari.value && daftar.scrollTop + daftar.clientHeight > daftar.scrollHeight - 40) setTimeout(lagi, 60); };
+  cari.oninput = () => setTimeout(() => {
+    if (!cari.value) return ulang();
+    daftar.replaceChildren();
+    isi([...semua, "Kuliner Nusantara"].filter((n) => n.toLowerCase().includes(cari.value.toLowerCase())));
+  }, 200);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") tutup(); });
+</script>

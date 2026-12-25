@@ -16,6 +16,51 @@ pub const FFMPEG_HELP: &str = "Pasang lewat pengelola paket, misalnya: sudo apt 
 
 pub const ADB_HELP: &str = "Pasang adb lewat pengelola paket: android-tools di Arch dan Fedora, atau adb di Ubuntu, Mint, dan Debian";
 
+pub const AIRPLAY_HELP: &str =
+    "Pasang UxPlay dulu: paket uxplay di Ubuntu, Mint, Debian, dan Fedora, atau uxplay dari AUR di Arch dan CachyOS";
+pub const AIRPLAY_STOPPED: &str = "Penerima AirPlay berhenti sendiri";
+/// Nama yang muncul di daftar Pencerminan Layar iPhone.
+pub const AIRPLAY_NAME: &str = "Zionly Live Studio";
+pub const AIRPLAY_HIDDEN: &str = "Pastikan iPhone dan komputer berada di Wi-Fi yang sama, dan Wi-Fi itu bukan jaringan tamu. Bila firewall aktif, buka jalurnya di Terminal:";
+pub const AIRPLAY_FIREWALL: Option<&str> =
+    Some("sudo ufw allow 5353/udp && sudo ufw allow 35100:35111/tcp && sudo ufw allow 35100:35111/udp");
+/// Penerima AirPlay yang mungkin terpasang.
+pub fn airplay_programs() -> Vec<std::path::PathBuf> {
+    vec!["uxplay".into()]
+}
+
+/// Menghentikan program bila aplikasi ini berakhir mendadak, supaya tidak tertinggal di latar.
+pub fn tie_to_us(c: &mut std::process::Command) {
+    use std::os::unix::process::CommandExt;
+    // SAFETY: antara fork dan exec hanya ada satu panggilan sistem, tanpa alokasi memori maupun kunci.
+    unsafe {
+        c.pre_exec(|| match libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM) {
+            0 => Ok(()),
+            _ => Err(std::io::Error::last_os_error()),
+        });
+    }
+}
+
+/// Saluran bernama tempat program lain menulis seolah ke berkas biasa.
+pub struct Pipe(tempfile::TempDir);
+
+impl Pipe {
+    pub fn new() -> Result<Self> {
+        let dir = tempfile::tempdir()?;
+        let path = std::ffi::CString::new(dir.path().join("p").into_os_string().into_encoded_bytes())?;
+        // SAFETY: `path` adalah teks C yang sah dan hidup selama panggilan.
+        anyhow::ensure!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) } == 0, std::io::Error::last_os_error());
+        Ok(Self(dir))
+    }
+    pub fn address(&self) -> String {
+        self.0.path().join("p").to_string_lossy().into_owned()
+    }
+    /// Menunggu penulis berikutnya. Bacaannya berakhir saat penulis itu selesai.
+    pub fn accept(&self) -> std::io::Result<std::fs::File> {
+        std::fs::File::open(self.address())
+    }
+}
+
 pub fn is_wayland() -> bool {
     std::env::var_os("WAYLAND_DISPLAY").is_some()
 }

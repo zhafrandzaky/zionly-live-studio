@@ -6549,7 +6549,7 @@ dependencies = [
 
 [[package]]
 name = "zionly-browser"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "libc",
@@ -6561,7 +6561,7 @@ dependencies = [
 
 [[package]]
 name = "zionly-domain"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "dirs",
@@ -6572,7 +6572,7 @@ dependencies = [
 
 [[package]]
 name = "zionly-live-studio"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "crossbeam-channel",
@@ -6595,7 +6595,7 @@ dependencies = [
 
 [[package]]
 name = "zionly-media"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "ashpd",
@@ -6625,7 +6625,7 @@ dependencies = [
 
 [[package]]
 name = "zionly-tiktok"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "base64",
@@ -6634,6 +6634,7 @@ dependencies = [
  "log",
  "parking_lot 0.13.0",
  "rustls",
+ "serde",
  "serde_json",
  "tempfile",
  "tungstenite",

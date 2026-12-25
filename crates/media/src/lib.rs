@@ -1,4 +1,5 @@
 //! Mesin gambar dan suara: tangkapan, penggabung, mixer, rekaman, dan siaran.
+mod airplay;
 pub mod audio;
 pub mod backdrop;
 pub mod compose;
@@ -9,6 +10,7 @@ pub mod ffmpeg;
 pub mod frame;
 mod gift_motifs;
 pub mod gifts;
+mod h264;
 pub mod output;
 pub mod phone;
 pub mod platform;

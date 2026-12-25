@@ -1,20 +1,19 @@
-//! Layar, kamera, dan suara ponsel Android lewat USB. Program kecil dari scrcpy dijalankan di ponsel dengan `adb`,
+//! Layar, kamera, dan suara ponsel Android lewat USB atau Wi-Fi. Program kecil dari scrcpy dijalankan di ponsel dengan `adb`,
 //! lalu gambarnya mengalir sebagai H.264 lewat soket lokal. Tidak ada yang dipasang permanen di ponsel.
 use crate::audio::stereo_s16;
 use crate::ffmpeg;
-use crate::frame::read_pnm;
+use crate::h264::Screen;
 use crate::platform::{ADB_HELP, Choice, choice};
-use crate::sources::{FIT, Proc, Slot};
+use crate::sources::{Proc, Slot};
 use anyhow::{Context, Result};
-use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
-use std::process::{ChildStdin, Stdio};
+use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
-use zionly_domain::model::PhoneView;
+use zionly_domain::model::{PhoneQuality, PhoneView};
 
 const SERVER: &[u8] = include_bytes!("../../../assets/ponsel/scrcpy-server-4.0.jar");
 /// Harus sama dengan berkas di atas; server menolak versi lain.
@@ -49,7 +48,8 @@ fn parse_devices(text: &str) -> (Vec<Choice>, bool) {
         let (id, state) = (words.next()?, words.next()?);
         locked |= state == "unauthorized";
         let model = words.find_map(|w| w.strip_prefix("model:")).unwrap_or(id).replace('_', " ");
-        (state == "device").then(|| choice(id, model))
+        let name = if is_wifi(id) { format!("{model} (Wi-Fi)") } else { model };
+        (state == "device").then(|| choice(id, name))
     });
     (ready.collect(), locked)
 }
@@ -60,23 +60,126 @@ pub fn phones() -> Result<Vec<Choice>> {
     let (ready, locked) = parse_devices(&adb(&path, &["devices", "-l"])?);
     if ready.is_empty() {
         anyhow::ensure!(!locked, "Buka kunci ponsel, lalu setujui \"Izinkan debugging USB\"");
-        anyhow::bail!("Ponsel tidak ditemukan. Aktifkan Debugging USB di Opsi pengembang ponsel, lalu sambungkan kabelnya");
+        anyhow::bail!(
+            "Belum ada ponsel. Pertama kali saja: di Setelan, Tentang ponsel, ketuk Nomor versi tujuh kali, lalu aktifkan Debugging USB di Opsi pengembang. Setelah itu colokkan kabelnya dan tekan Izinkan di ponsel"
+        );
     }
     Ok(ready)
 }
 
-pub(crate) fn run(slot: &Arc<Slot>, device: &str, view: PhoneView, sound: bool, fps: u32) -> Result<()> {
+/// Ponsel di jaringan dikenali dari alamatnya, atau dari nama layanannya sejak Android 11.
+pub fn is_wifi(id: &str) -> bool {
+    id.contains(':') || id.contains("_adb-tls-connect")
+}
+
+/// Memindahkan ponsel yang sedang tercolok USB ke Wi-Fi, lalu mengembalikan alamat barunya.
+pub fn move_to_wifi(id: &str) -> Result<String> {
+    move_with(&find_adb().context(ADB_HELP)?, id)
+}
+
+fn move_with(path: &Path, id: &str) -> Result<String> {
+    let routes = adb(path, &["-s", id, "shell", "ip", "-f", "inet", "addr", "show", "wlan0"])?;
+    let ip = wifi_address(&routes).context("Ponsel belum tersambung ke Wi-Fi. Sambungkan ke Wi-Fi yang sama dengan komputer ini")?;
+    adb(path, &["-s", id, "tcpip", "5555"])?;
+    let address = format!("{ip}:5555");
+    // Layanan di ponsel mulai ulang dulu, jadi percobaan pertama wajar gagal.
+    let end = Instant::now() + Duration::from_secs(8);
+    loop {
+        std::thread::sleep(Duration::from_millis(500));
+        match join(path, &address) {
+            Err(e) if Instant::now() > end => return Err(e),
+            Err(_) => {}
+            Ok(()) => return Ok(address),
+        }
+    }
+}
+
+fn wifi_address(text: &str) -> Option<&str> {
+    let mut words = text.split_whitespace();
+    words.find(|w| *w == "inet")?;
+    words.next()?.split('/').next()
+}
+
+/// `adb connect` melaporkan kegagalan lewat tulisan, sedangkan kode keluarnya tetap berhasil.
+fn join(path: &Path, address: &str) -> Result<()> {
+    let said = adb(path, &["connect", address])?;
+    let fine = said.contains("connected to") && !said.contains("cannot") && !said.contains("failed");
+    anyhow::ensure!(fine, "Ponsel di {address} tidak menjawab. Pastikan Wi-Fi-nya sama dan proses debug nirkabel masih aktif");
+    Ok(())
+}
+
+/// Menyambungkan ponsel tanpa kabel. Kode hanya diperlukan sekali, saat memasangkan ponsel dengan komputer ini.
+pub fn connect_wifi(address: &str, code: &str) -> Result<String> {
+    connect_with(&find_adb().context(ADB_HELP)?, address.trim(), code.trim())
+}
+
+fn connect_with(path: &Path, address: &str, code: &str) -> Result<String> {
+    let (ip, port) = address.rsplit_once(':').unwrap_or((address, ""));
+    let right = ip.parse::<std::net::IpAddr>().is_ok() && (port.is_empty() || port.parse::<u16>().is_ok());
+    anyhow::ensure!(right, "Isi alamat seperti yang tertulis di ponsel, misalnya 192.168.1.20:37123");
+    if code.is_empty() {
+        let address = if port.is_empty() { format!("{ip}:5555") } else { address.to_owned() };
+        return join(path, &address).map(|()| address);
+    }
+    let said = adb(path, &["pair", address, code]).unwrap_or_else(|e| format!("{e:#}"));
+    anyhow::ensure!(
+        said.contains("Successfully paired"),
+        "Ponsel belum bisa dipasangkan. Di Proses debug nirkabel, buka lagi penyambungan dengan kode, lalu isi alamat dan kode yang baru ({})",
+        said.trim_start_matches("adb: ")
+    );
+    // Port untuk memasangkan berbeda dengan port untuk menyambung, yang diumumkan ponsel di jaringan.
+    let end = Instant::now() + Duration::from_secs(6);
+    while Instant::now() < end {
+        let list = adb(path, &["mdns", "services"]).unwrap_or_default();
+        if let Some(a) = announced(&list, ip)
+            && join(path, a).is_ok()
+        {
+            return Ok(a.to_owned());
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    anyhow::bail!("Ponsel sudah dipasangkan. Sekarang kosongkan kode, lalu isi alamat yang tertulis di halaman Proses debug nirkabel")
+}
+
+/// Alamat menyambung milik ponsel dengan IP ini, dari `adb mdns services`.
+fn announced<'a>(list: &'a str, ip: &str) -> Option<&'a str> {
+    let line = list.lines().find(|l| l.contains("_adb-tls-connect") && l.contains(&format!("{ip}:")))?;
+    line.split_whitespace().last()
+}
+
+/// Yang diminta dari ponsel.
+#[derive(Clone, Copy)]
+pub(crate) struct Ask {
+    pub view: PhoneView,
+    pub sound: bool,
+    pub quality: PhoneQuality,
+    pub fps: u32,
+}
+
+pub(crate) fn run(slot: &Arc<Slot>, device: &str, ask: Ask) -> Result<()> {
     anyhow::ensure!(ffmpeg::wait_available(), "FFmpeg belum terpasang");
-    let ready = phones()?;
+    let mut found = phones();
+    let listed = found.as_ref().is_ok_and(|l| l.iter().any(|c| c.id == device));
+    if device.contains(':') && !listed {
+        // Sambungan Wi-Fi hilang saat komputer atau ponsel dimatikan, jadi dicoba lagi dari alamat terakhirnya.
+        join(&find_adb().context(ADB_HELP)?, device)?;
+        found = phones();
+    }
+    let ready = found?;
     let id = ready.iter().find(|c| c.id == device).or(ready.first().filter(|_| device.is_empty()));
     let id = &id.context("Ponsel yang dipilih tidak tersambung")?.id;
-    mirror(slot, &find_adb().context(ADB_HELP)?, id, view, sound, fps)
+    mirror(slot, &find_adb().context(ADB_HELP)?, id, ask)
 }
 
 /// Pilihan untuk server di ponsel. Tanpa kendali: Zionly hanya melihat, tidak menyentuh ponsel.
-fn server_args(name: u32, view: PhoneView, sound: bool, fps: u32) -> Vec<String> {
+fn server_args(name: u32, Ask { view, sound, quality, fps }: Ask) -> Vec<String> {
     let mut v: Vec<String> = vec![format!("scid={name:08x}"), format!("audio={sound}"), format!("max_fps={fps}")];
-    v.extend(["tunnel_forward=true", "control=false", "cleanup=false", "max_size=1920"].map(String::from));
+    v.extend(["tunnel_forward=true", "control=false", "cleanup=false"].map(String::from));
+    let (side, rate) = match quality {
+        PhoneQuality::Full => (1920, 16_000_000),
+        PhoneQuality::Light => (1280, 4_000_000),
+    };
+    v.extend([format!("max_size={side}"), format!("video_bit_rate={rate}")]);
     // Yang dipakai hanya panjang tiap paket, bukan nama ponsel dan keterangan lain.
     v.extend(["send_device_meta=false", "send_dummy_byte=false", "send_stream_meta=false"].map(String::from));
     if sound {
@@ -92,7 +195,7 @@ fn server_args(name: u32, view: PhoneView, sound: bool, fps: u32) -> Vec<String>
     v
 }
 
-fn mirror(slot: &Arc<Slot>, path: &Path, id: &str, view: PhoneView, sound: bool, fps: u32) -> Result<()> {
+fn mirror(slot: &Arc<Slot>, path: &Path, id: &str, ask: Ask) -> Result<()> {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let jar = tempfile::NamedTempFile::new()?;
     std::fs::write(jar.path(), SERVER)?;
@@ -105,14 +208,13 @@ fn mirror(slot: &Arc<Slot>, path: &Path, id: &str, view: PhoneView, sound: bool,
 
     let mut c = ffmpeg::command(path);
     c.args(["-s", id, "shell", &format!("CLASSPATH={ON_PHONE}"), "app_process", "/", "com.genymobile.scrcpy.Server", VERSION]);
-    let mut child =
-        Proc(c.args(server_args(name, view, sound, fps)).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?);
+    let mut child = Proc(c.args(server_args(name, ask)).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?);
     let (out, err) = (child.0.stdout.take().context("stdout")?, child.0.stderr.take().context("stderr")?);
     // Server menulis kesalahannya ke salah satu dari keduanya, tergantung versi Android.
     let said = std::thread::spawn(move || last_error(out.chain(err)));
 
     let result = connect(slot, number, &mut child).and_then(|video| {
-        if sound {
+        if ask.sound {
             // Berakhir sendiri: soketnya ditutup begitu server di ponsel berhenti.
             let s = stream(slot, TcpStream::connect(("127.0.0.1", number))?)?;
             let to = slot.clone();
@@ -122,7 +224,7 @@ fn mirror(slot: &Arc<Slot>, path: &Path, id: &str, view: PhoneView, sound: bool,
                 }
             });
         }
-        decode(slot, BufReader::new(stream(slot, video)?), fps)
+        decode(slot, BufReader::new(stream(slot, video)?), ask.fps)
     });
     drop(child);
     let said = said.join().ok().flatten();
@@ -225,77 +327,32 @@ fn sound_from(mut r: impl Read, slot: &Slot) -> Result<()> {
 
 /// Meneruskan H.264 ke FFmpeg sampai ponsel terputus.
 fn decode(slot: &Arc<Slot>, mut r: impl Read, fps: u32) -> Result<()> {
-    // Penanda awal gambar berikutnya. Tanpa ini FFmpeg menahan tiap gambar sampai gambar sesudahnya tiba.
-    const NEXT_PICTURE: [u8; 6] = [0, 0, 0, 1, 9, 0xf0];
-    let (mut setup, mut now) = (vec![], None::<Decoder>);
+    let mut screen = Screen::new(slot, fps);
     while let Some((is_setup, data)) = packet(&mut r)? {
-        if is_setup && data != setup {
-            // Ukuran berganti, misalnya ponsel diputar. FFmpeg memaksa semua gambar ke ukuran pertama,
-            // jadi tiap ukuran memakai prosesnya sendiri, dan yang lama diselesaikan dulu.
-            drop(now.take());
-            now = Some(Decoder::start(slot, fps)?);
-            setup.clone_from(&data);
-        }
-        let Some(stdin) = now.as_mut().and_then(|d| d.stdin.as_mut()) else { continue };
-        stdin.write_all(&data).context("FFmpeg berhenti membuka gambar ponsel")?;
-        if !is_setup {
-            stdin.write_all(&NEXT_PICTURE).context("FFmpeg berhenti membuka gambar ponsel")?;
+        if is_setup {
+            screen.setup(&data)?;
+        } else {
+            screen.picture(&data)?;
         }
     }
     Ok(())
-}
-
-struct Decoder {
-    stdin: Option<ChildStdin>,
-    child: Proc,
-    reader: Option<JoinHandle<()>>,
-}
-
-impl Decoder {
-    fn start(slot: &Arc<Slot>, fps: u32) -> Result<Self> {
-        let mut c = ffmpeg::ffmpeg();
-        c.args(["-f", "h264", "-framerate", &fps.to_string(), "-probesize", "32", "-analyzeduration", "0"]);
-        // Bukan `-fflags nobuffer`: itu membuang gambar pertama, padahal gambar berikutnya bergantung padanya.
-        c.args(["-flags", "low_delay", "-i", "pipe:0"]);
-        c.args(["-vf", FIT, "-pix_fmt", "rgba", "-f", "image2pipe", "-c:v", "pam", "pipe:1"]);
-        let mut child = Proc(c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?);
-        let stdin = child.0.stdin.take();
-        let out = child.0.stdout.take().context("stdout")?;
-        let slot = slot.clone();
-        let reader = std::thread::spawn(move || {
-            let mut r = BufReader::with_capacity(1 << 20, out);
-            while let Ok(Some(f)) = read_pnm(&mut r) {
-                slot.publish(f);
-            }
-        });
-        Ok(Self { stdin, child, reader: Some(reader) })
-    }
-}
-
-impl Drop for Decoder {
-    fn drop(&mut self) {
-        // Menutup masukan membuat FFmpeg mengeluarkan gambar terakhir lalu berhenti sendiri.
-        self.stdin = None;
-        if let Some(r) = self.reader.take() {
-            let _ = r.join();
-        }
-        let _ = self.child.0.wait();
-    }
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use std::io::Write;
     use std::net::TcpListener;
 
     #[test]
     fn device_list_is_understood() {
         let text = "* daemon started successfully\nList of devices attached\n\
             R58N12 device usb:1-2 product:a51 model:SM_A515F device:a51 transport_id:1\n\
+            192.168.1.20:5555 device product:a51 model:SM_A515F device:a51 transport_id:2\n\
             emulator-5554 offline\nZX1 unauthorized usb:1-3\n";
         let (ready, locked) = parse_devices(text);
-        assert_eq!(ready, [choice("R58N12", "SM A515F")]);
+        assert_eq!(ready, [choice("R58N12", "SM A515F"), choice("192.168.1.20:5555", "SM A515F (Wi-Fi)")]);
         assert!(locked);
         assert_eq!(parse_devices("List of devices attached\n"), (vec![], false));
     }
@@ -341,26 +398,65 @@ mod tests {
         false
     }
 
+    #[cfg(unix)]
+    fn fake_adb(dir: &Path, answers: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let fake = dir.join("adb");
+        let script = format!("#!/bin/sh\necho \"$*\" >> {}\ncase \"$*\" in\n{answers}\nesac\n", dir.join("log").display());
+        std::fs::write(&fake, script).unwrap();
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // Tes lain yang sedang membuat proses bisa menahan berkas ini sebentar.
+        while adb(&fake, &["version"]).is_err() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        fake
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_plugged_phone_moves_to_wifi() {
+        let dir = tempfile::tempdir().unwrap();
+        let answers = "*'show wlan0') echo '24: wlan0: <UP> mtu 1500'; echo '    inet 192.168.1.20/24 brd 192.168.1.255 scope global wlan0';;\n\
+            connect*) echo 'connected to 192.168.1.20:5555';;";
+        assert_eq!(move_with(&fake_adb(dir.path(), answers), "HP1").unwrap(), "192.168.1.20:5555");
+        let said = std::fs::read_to_string(dir.path().join("log")).unwrap();
+        assert!(said.contains("-s HP1 tcpip 5555\nconnect 192.168.1.20:5555"), "{said}");
+        let away = fake_adb(dir.path(), "*wlan0) echo '24: wlan0: <NO-CARRIER>';;");
+        assert!(move_with(&away, "HP1").unwrap_err().to_string().contains("belum tersambung ke Wi-Fi"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_phone_pairs_with_a_code_and_connects_on_its_other_port() {
+        let dir = tempfile::tempdir().unwrap();
+        let answers = "'pair 192.168.1.20:41000 123456') echo 'Successfully paired to 192.168.1.20:41000 [guid=adb-X]';;\n\
+            pair*) echo 'Failed: Wrong password' >&2; exit 1;;\n\
+            mdns*) printf 'List of discovered mdns services\\nadb-Y\\t_adb-tls-connect._tcp\\t192.168.1.9:1\\n';\n\
+            printf 'adb-X\\t_adb-tls-connect._tcp\\t192.168.1.20:37123\\n';;\n\
+            connect*:37123) echo 'connected to 192.168.1.20:37123';;\n\
+            connect*) echo 'failed to connect to 192.168.1.20:5555';;";
+        let adb = fake_adb(dir.path(), answers);
+        assert_eq!(connect_with(&adb, "192.168.1.20:41000", "123456").unwrap(), "192.168.1.20:37123");
+        assert_eq!(connect_with(&adb, "192.168.1.20:37123", "").unwrap(), "192.168.1.20:37123");
+        let fails = |a, c| connect_with(&adb, a, c).unwrap_err().to_string();
+        assert!(fails("192.168.1.20:41000", "000000").contains("belum bisa dipasangkan"));
+        assert!(fails("192.168.1.20", "").contains("tidak menjawab"));
+        assert!(fails("ponsel saya", "").contains("Isi alamat"));
+    }
+
     /// Dari `adb` sampai gambar dan suara, dengan `adb` tiruan dan tes ini sebagai ponselnya.
     #[cfg(unix)]
     #[test]
     fn a_phone_is_mirrored_from_start_to_end() {
-        use std::os::unix::fs::PermissionsExt;
         ffmpeg::locate("");
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         let dir = tempfile::tempdir().unwrap();
-        let fake = dir.path().join("adb");
-        let log = dir.path().join("log");
-        let script = format!(
-            "#!/bin/sh\necho \"$*\" >> {}\ncase \"$3 $4\" in\n'forward tcp:0') echo {};;\nshell*) exec sleep 30;;\nesac\n",
-            log.display(),
-            l.local_addr().unwrap().port()
-        );
-        std::fs::write(&fake, script).unwrap();
-        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let answers = format!("*'forward tcp:0'*) echo {};;\n*' shell '*) exec sleep 30;;", l.local_addr().unwrap().port());
+        let fake = fake_adb(dir.path(), &answers);
         let slot = Arc::new(Slot::default());
         let s = slot.clone();
-        let t = std::thread::spawn(move || mirror(&s, &fake, "HP1", PhoneView::Front, true, 30));
+        let ask = Ask { view: PhoneView::Front, sound: true, quality: PhoneQuality::Light, fps: 30 };
+        let t = std::thread::spawn(move || mirror(&s, &fake, "HP1", ask));
         let mut video = l.accept().unwrap().0;
         let mut sound = l.accept().unwrap().0;
         video.write_all(&packets("360x640", 2)).unwrap();
@@ -369,7 +465,7 @@ mod tests {
         assert_eq!(slot.audio.waiting(), 2);
         slot.stop.store(true, Ordering::Relaxed);
         t.join().unwrap().unwrap();
-        let said = std::fs::read_to_string(log).unwrap();
+        let said = std::fs::read_to_string(dir.path().join("log")).unwrap();
         assert!(said.contains("camera_facing=front") && said.contains("control=false"), "{said}");
         assert!(said.contains("forward --remove"), "saluran harus dilepas: {said}");
     }

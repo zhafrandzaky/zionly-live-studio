@@ -12,6 +12,7 @@ pub fn icon(k: &Kind) -> Icon {
         Kind::Display { .. } | Kind::Portal { .. } => Icon::Screen,
         Kind::Window { .. } => Icon::Window,
         Kind::Phone { .. } => Icon::Phone,
+        Kind::Iphone { .. } => Icon::Cast,
         Kind::Network { .. } => Icon::Network,
         Kind::Image { .. } => Icon::Image,
         Kind::Video { .. } => Icon::Film,

@@ -1,6 +1,7 @@
 //! Dialog: sumber baru, siaran, pengaturan, audio, efek suara, gift, dan panduan awal.
 use crate::app::App;
 use crate::broadcast::Summary;
+use crate::combo::Combo;
 use crate::icons::{self, Icon};
 use crate::props::{pick, row};
 use crate::templates::{self, Template};
@@ -8,6 +9,7 @@ use crate::{hotkeys, obs_import, theme};
 use eframe::egui::{self, ComboBox, DragValue, Rect, RichText, ScrollArea, Sense, Slider, TextEdit, Ui, Vec2, vec2};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 use zionly_domain::live::FeedStatus;
 use zionly_domain::model::*;
 use zionly_media::ffmpeg::Codec;
@@ -15,6 +17,7 @@ use zionly_media::output::rtmp_url;
 use zionly_media::widgets::group;
 use zionly_media::{ffmpeg, platform};
 use zionly_tiktok::credentials::{Progress, Session, forget_login};
+use zionly_tiktok::live_form::{Details, Field, Form};
 
 /// Hasil uji performa: nama encoder dan kecepatannya, atau `None` bila gagal.
 type Bench = Arc<parking_lot::Mutex<Option<Option<(&'static str, f32)>>>>;
@@ -121,10 +124,7 @@ pub fn show(app: &mut App, ctx: &egui::Context, p: &mut Project) {
             _ => None,
         };
     }
-    if app.dialog.is_none()
-        && !app.cast.on_air()
-        && !matches!(app.login.as_ref().map(|l| l.progress.lock().clone()), Some(Progress::Found(_)))
-    {
+    if app.dialog.is_none() && !app.cast.on_air() && !matches!(app.login.as_ref().map(|l| l.progress()), Some(Progress::Found(_))) {
         app.login = None;
     }
 }
@@ -306,8 +306,11 @@ fn add_source(app: &mut App, ui: &mut Ui, p: &mut Project) -> Next {
         if source_card(ui, Icon::Window, "Jendela atau game", "Satu aplikasi saja") {
             add = Some((None, templates::window(p)));
         }
-        if source_card(ui, Icon::Phone, "Ponsel Android", "Layar atau kamera, USB") {
-            add = Some((None, Kind::Phone { device: String::new(), view: PhoneView::Screen, sound: true }));
+        if source_card(ui, Icon::Phone, "Ponsel Android", "USB atau Wi-Fi") {
+            add = Some((None, Kind::Phone { device: String::new(), view: PhoneView::Screen, sound: true, quality: PhoneQuality::Full }));
+        }
+        if source_card(ui, Icon::Cast, "iPhone atau iPad", "Wi-Fi atau kabel") {
+            add = Some((None, Kind::Iphone { sound: true, quality: PhoneQuality::Full }));
         }
         if source_card(ui, Icon::Network, "Kamera jaringan", "Kamera IP, RTSP, SRT") {
             add = Some((None, Kind::Network { url: String::new(), sound: true }));
@@ -358,26 +361,101 @@ fn add_source(app: &mut App, ui: &mut Ui, p: &mut Project) -> Next {
         if full {
             app.toast("Satu adegan paling banyak 40 sumber", theme::LIVE);
         } else {
+            // Ponsel masih harus disambungkan dari sisi ponselnya, jadi petunjuknya langsung dibuka.
+            let phone = matches!(kind, Kind::Phone { .. } | Kind::Iphone { .. });
             app.add_item(p, name, kind);
+            if let Some(id) = app.selected.filter(|_| phone) {
+                app.open_props(id);
+            }
         }
         return Next::Close;
     }
     done(ui)
 }
 
-fn go_live(app: &mut App, ui: &mut Ui, p: &mut Project) -> Next {
-    heading(ui, "Mulai LIVE");
-    let found = app.login.as_ref().map(|l| l.progress.lock().clone());
-    if let Some(Progress::Found(c)) = &found
-        && app.key != c.key
-    {
-        p.settings.server.clone_from(&c.server);
-        app.key.clone_from(&c.key);
+fn wanted(p: &Project) -> Details {
+    Details { title: p.settings.live_title.trim().to_owned(), topic: p.settings.live_topic.clone() }
+}
+
+/// Judul dan topik. Yang tampil sebagai terisi selalu dibaca ulang dari halaman TikTok.
+fn details(app: &App, ui: &mut Ui, p: &mut Project, found: Option<&Progress>) {
+    let form = app.login.as_ref().map(|l| l.form()).unwrap_or_default();
+    let mut typing = false;
+    row(ui, "Judul LIVE", |ui| {
+        let r = ui.add(TextEdit::singleline(&mut p.settings.live_title).char_limit(100).desired_width(400.0));
+        typing = r.has_focus();
+    });
+    fate(ui, "Judul", &form.title, p.settings.live_title.trim(), form.busy, found);
+    let open = matches!(found, Some(Progress::Waiting | Progress::Found(_)));
+    let empty = match (open, form.topic != Field::Unseen, form.read) {
+        (false, ..) => "Pilihannya dibaca dari TikTok. Tekan Buka TikTok di bawah.",
+        (_, false, _) => "Halaman TikTok belum menampilkan pilihan topik.",
+        (_, _, false) => "Membaca pilihan topik dari TikTok",
+        _ if form.topics.is_empty() => "Daftarnya tidak bisa dibaca. Pilih topiknya di jendela TikTok.",
+        _ if form.busy => "Mencari di TikTok",
+        _ => "Tidak ada topik yang cocok",
+    };
+    row(ui, "Topik LIVE", |ui| {
+        let combo = Combo { salt: "topik", options: &form.topics, hint: "Pilih atau ketik untuk mencari", empty, width: 400.0 };
+        let typed = combo.show(ui, &mut p.settings.live_topic);
+        search_there(app, ui, &form, typed);
+    });
+    fate(ui, "Topik", &form.topic, &p.settings.live_topic, form.busy, found);
+    if let Some(l) = app.login.as_ref().filter(|_| !typing) {
+        l.want(wanted(p));
     }
-    ui.label(RichText::new("Ambil dari akun TikTok").font(theme::bold(14.0)));
-    ui.label(
-        "Jendela TikTok resmi akan terbuka. Login dan mulai LIVE di sana; bila TikTok memberi stream key, isian di bawah terisi sendiri.",
-    );
+    if open {
+        ui.ctx().request_repaint_after(Duration::from_millis(300));
+    }
+}
+
+/// Mencari di halaman TikTok setelah pengguna berhenti mengetik sebentar.
+fn search_there(app: &App, ui: &Ui, form: &Form, typed: Option<String>) {
+    const PAUSE: f64 = 0.6;
+    let id = egui::Id::unique("cari-topik");
+    let now = ui.input(|i| i.time);
+    if let Some(t) = typed {
+        ui.data_mut(|d| d.insert_temp(id, (t, now)));
+    }
+    let due = ui.data(|d| d.get_temp::<(String, f64)>(id)).filter(|(_, at)| now - at > PAUSE);
+    if let Some((text, _)) = due {
+        ui.data_mut(|d| d.remove::<(String, f64)>(id));
+        if let Some(l) = app.login.as_ref().filter(|_| form.can_search && text.trim().chars().count() >= 2) {
+            l.search_topics(text.trim());
+        }
+    }
+}
+
+fn fate(ui: &mut Ui, name: &str, now: &Field, want: &str, busy: bool, found: Option<&Progress>) {
+    let (text, color) = match (now, found) {
+        (_, None | Some(Progress::Opening | Progress::Closed | Progress::Failed(_))) => return,
+        (Field::Unseen, Some(Progress::NotOffered)) => {
+            (format!("TikTok tidak menyediakan isian {} di web untuk akun ini.", name.to_lowercase()), theme::LIVE)
+        }
+        (Field::Unseen, Some(Progress::Found(_))) => {
+            (format!("{name} belum terisi, karena isiannya tidak ada di halaman TikTok. Isi langsung di TikTok."), theme::LIVE)
+        }
+        (Field::Unseen, _) => (format!("Halaman TikTok belum menampilkan isian {}.", name.to_lowercase()), theme::MUTED),
+        (Field::Holds(v), _) if !want.is_empty() && v == want => (format!("{name} sudah terisi di TikTok"), theme::OK),
+        (Field::Holds(_), _) if busy => ("Mengisi di TikTok".into(), theme::MUTED),
+        (Field::Holds(v), _) => {
+            let there = if v.is_empty() { "kosong" } else { v };
+            (format!("Di TikTok sekarang: {there}"), if want.is_empty() { theme::MUTED } else { theme::ACCENT })
+        }
+        (Field::Refused(v), _) if v.is_empty() => (format!("TikTok tidak menerima {} ini", name.to_lowercase()), theme::LIVE),
+        (Field::Refused(v), _) => (format!("TikTok tidak menerima {} ini. Yang tertulis di sana: {v}", name.to_lowercase()), theme::LIVE),
+    };
+    row(ui, "", |ui| {
+        ui.add(egui::Label::new(RichText::new(text).size(12.5).color(color)).wrap());
+    });
+}
+
+/// Semua yang perlu diisi sebelum LIVE.
+fn ingredients(app: &mut App, ui: &mut Ui, p: &mut Project, found: Option<&Progress>) {
+    details(app, ui, p, found);
+    ui.separator();
+    ui.label(RichText::new("Stream key dari akun TikTok").font(theme::bold(14.0)));
+    ui.label("Di jendela TikTok, login lalu tekan tombol LIVE di sana. Bila TikTok memberi stream key, isian di bawah terisi sendiri.");
     ui.horizontal(|ui| {
         let open = matches!(found, Some(Progress::Opening | Progress::Waiting | Progress::NotOffered));
         if open {
@@ -385,9 +463,9 @@ fn go_live(app: &mut App, ui: &mut Ui, p: &mut Project) -> Next {
                 app.login = None;
             }
         } else if icons::wide(ui, Icon::Key, "Buka TikTok", None, 0.0).clicked() {
-            app.login = Some(Session::open(data_dir().join("profil-tiktok")));
+            app.login = Some(Session::open(data_dir().join("profil-tiktok"), wanted(p)));
         }
-        let (text, color) = match &found {
+        let (text, color) = match found {
             None | Some(Progress::Closed) => ("", theme::MUTED),
             Some(Progress::Opening) => ("Membuka peramban", theme::MUTED),
             Some(Progress::Waiting) => ("Menunggu Anda memulai LIVE di jendela TikTok", theme::ACCENT),
@@ -397,6 +475,11 @@ fn go_live(app: &mut App, ui: &mut Ui, p: &mut Project) -> Next {
         };
         ui.add(egui::Label::new(RichText::new(text).color(color)).wrap());
     });
+    if let Some(l) = app.login.as_ref().filter(|_| matches!(found, Some(Progress::Waiting | Progress::NotOffered)))
+        && ui.link("Tombol LIVE tidak ada? Coba halaman LIVE Producer").clicked()
+    {
+        l.open_producer();
+    }
     note(
         ui,
         "Cara ini tidak resmi dan bisa berhenti bekerja saat TikTok mengubah halamannya. Login tersimpan di komputer ini saja dan bisa dihapus dari Pengaturan.",
@@ -438,6 +521,20 @@ fn go_live(app: &mut App, ui: &mut Ui, p: &mut Project) -> Next {
             });
         }
     }
+}
+
+fn go_live(app: &mut App, ui: &mut Ui, p: &mut Project) -> Next {
+    heading(ui, "Mulai LIVE");
+    let found = app.login.as_ref().map(|l| l.progress());
+    if let Some(Progress::Found(c)) = &found
+        && app.key != c.key
+    {
+        p.settings.server.clone_from(&c.server);
+        app.key.clone_from(&c.key);
+    }
+    // Di jendela yang pendek isinya digulir, supaya tombol Mulai LIVE tidak pernah terpotong.
+    let room = (ui.ctx().content_rect().height() - 210.0).max(200.0);
+    ScrollArea::vertical().max_height(room).show(ui, |ui| ingredients(app, ui, p, found.as_ref()));
     let main = rtmp_url(&p.settings.server, &app.key);
     let second = p.settings.dual && !(app.second.0.trim().is_empty() && app.second.1.trim().is_empty());
     let check = main.and(if second { rtmp_url(&app.second.0, &app.second.1) } else { Ok(String::new()) });

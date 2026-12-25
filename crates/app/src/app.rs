@@ -4,7 +4,7 @@ use crate::dialogs::Dialog;
 use crate::hotkeys::{Action, Hotkeys, Trick};
 use crate::icons::{self, Icon};
 use crate::system::Usage;
-use crate::{dialogs, live_panel, mixer, preview, props, sidebar, theme};
+use crate::{dialogs, live_panel, mixer, phones, preview, props, sidebar, theme};
 use eframe::egui::{self, Align, Color32, Key, Layout, Modifiers, Panel, RichText, Ui};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -49,6 +49,8 @@ pub struct App {
     /// Ponsel Android yang siap, atau alasan tidak ada yang bisa dipakai. `None` sampai dibutuhkan,
     /// karena mencarinya menyalakan layanan `adb` di latar.
     pub phones: Arc<parking_lot::Mutex<Option<Phones>>>,
+    pub phones_at: Option<Instant>,
+    pub wireless: phones::Wireless,
     pub clipboard: Option<Item>,
     /// Stream key hanya ada di memori dan tidak pernah disimpan.
     pub key: String,
@@ -164,6 +166,8 @@ impl App {
             devices: Arc::default(),
             clipboard: None,
             phones: Default::default(),
+            phones_at: None,
+            wireless: Default::default(),
             key: String::new(),
             second: Default::default(),
             api_key: dialogs::load_api_key(),
@@ -212,12 +216,20 @@ impl App {
         });
     }
 
-    pub fn find_phones(&self) {
-        let list = self.phones.clone();
-        *list.lock() = Some(Err("Mencari ponsel...".into()));
+    /// Mencari ponsel di latar, paling sering tiap tiga detik, supaya ponsel yang baru dicolok muncul sendiri.
+    pub fn find_phones(&mut self, ctx: &egui::Context) {
+        const EVERY: Duration = Duration::from_secs(3);
+        ctx.request_repaint_after(EVERY);
+        // Hitungan di atas satu berarti pencarian sebelumnya belum selesai.
+        if self.phones_at.is_some_and(|t| t.elapsed() < EVERY) || Arc::strong_count(&self.phones) > 1 {
+            return;
+        }
+        self.phones_at = Some(Instant::now());
+        let (list, ctx) = (self.phones.clone(), ctx.clone());
         std::thread::spawn(move || {
             let found = phone::phones().map_err(|e| format!("{e:#}"));
             *list.lock() = Some(found);
+            ctx.request_repaint();
         });
     }
 

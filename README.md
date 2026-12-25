@@ -12,7 +12,9 @@ Zionly bukan produk TikTok dan tidak berafiliasi dengan TikTok. Logo, ikon, gamb
 
 - Adegan dengan templat, transisi, pergantian otomatis, dan impor dari OBS Studio
 - Kamera, capture card, layar, jendela, gambar, video, teks, warna, dan halaman web
-- Layar, kamera, dan suara ponsel Android lewat USB, serta kamera jaringan (RTSP, HTTP, RTMP, SRT)
+- Layar, kamera, dan suara ponsel Android lewat USB atau Wi-Fi
+- Layar dan suara iPhone atau iPad lewat AirPlay, di Wi-Fi yang sama atau lewat kabel
+- Kamera jaringan (RTSP, HTTP, RTMP, SRT)
 - Alert gift dan pengikut baru, kotak chat, target, peringkat gift, polling chat, hitung mundur, dan jam
 - Pindah, ubah ukuran, potong, dan putar langsung di pratinjau; filter warna dan green screen
 - Hapus atau buramkan latar kamera tanpa green screen
@@ -56,6 +58,7 @@ Pengguna Arch juga bisa membangun paketnya sendiri dengan `cd packaging/arch && 
 | Fitur | Linux | Windows |
 | --- | --- | --- |
 | Ponsel Android | `android-tools` di Arch dan Fedora, `adb` di Ubuntu, Mint, dan Debian | `winget install Google.PlatformTools` |
+| iPhone atau iPad | `uxplay` di Ubuntu, Mint, Debian, dan Fedora, atau `uxplay` dari AUR di Arch dan CachyOS. Layanan `avahi-daemon` harus menyala | `winget install leapbtw.uxplay`, buka sekali, setujui pemasangan Bonjour, lalu keluarkan lewat ikonnya di dekat jam |
 | Kamera virtual | `v4l2loopback-dkms`, lalu `sudo modprobe v4l2loopback exclusive_caps=1 card_label="Kamera Zionly"` | OBS Studio terpasang beserta kamera virtualnya |
 
 ### Wayland
@@ -78,8 +81,8 @@ SmartScreen akan memperingatkan karena berkasnya belum ditandatangani. Pilih "Mo
 
 TikTok harus memberi akun Anda akses LIVE dengan stream key. Zionly tidak bisa membukakan akses itu.
 
-1. Tekan **Mulai LIVE**.
-2. Tekan **Buka TikTok**, login di jendela TikTok, lalu mulai LIVE di sana. Bila TikTok memberi stream key, isiannya terisi sendiri. Cara ini tidak resmi dan bisa berhenti bekerja.
+1. Tekan **Mulai LIVE**, lalu isi judul dan topik.
+2. Tekan **Buka TikTok** dan login di jendela TikTok. Zionly mengisikan judul dan topik di halaman itu bila isiannya tersedia, dan menunjukkan mana yang benar-benar terisi. Setelah itu, mulai LIVE di sana. Bila TikTok memberi stream key, isiannya terisi sendiri. Cara ini tidak resmi dan bisa berhenti bekerja.
 3. Atau tempel alamat server dan stream key yang Anda punya. Cara ini selalu bisa dipakai.
 
 Sambungan chat dan gift juga tidak resmi. Baca risikonya di [docs/tiktok.md](docs/tiktok.md).

@@ -5,17 +5,76 @@ use anyhow::{Context, Result};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use parking_lot::Mutex;
 use std::collections::VecDeque;
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::sync::Arc;
-use windows::Win32::Foundation::{HWND, LPARAM, RECT};
+use std::sync::atomic::{AtomicU32, Ordering};
+use windows::Win32::Foundation::{ERROR_PIPE_CONNECTED, HANDLE, HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, HDC, HMONITOR};
+use windows::Win32::Storage::FileSystem::PIPE_ACCESS_INBOUND;
+use windows::Win32::System::Pipes::{
+    ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
+};
 use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowTextW, IsIconic, IsWindowVisible};
-use windows::core::BOOL;
+use windows::core::{BOOL, HSTRING};
 use zionly_domain::model::{AudioDevice, Kind};
 
 pub const FFMPEG_HELP: &str = "Buka Terminal lalu jalankan: winget install Gyan.FFmpeg, kemudian mulai ulang aplikasi";
 
 pub const ADB_HELP: &str = "Buka Terminal lalu jalankan: winget install Google.PlatformTools, kemudian mulai ulang aplikasi";
+
+pub const AIRPLAY_HELP: &str = "Buka Terminal lalu jalankan: winget install leapbtw.uxplay, lalu buka uxplay-windows sekali dan setujui pemasangan Bonjour. Setelah itu keluarkan lewat ikonnya di dekat jam, kemudian coba lagi";
+/// uxplay-windows hanya mau berjalan satu, dan memulai ulang dirinya setelah memasang Bonjour.
+pub const AIRPLAY_STOPPED: &str = "uxplay-windows sudah berjalan sendiri. Klik kanan ikonnya di dekat jam, pilih Quit, lalu coba lagi. Di Windows hanya satu iPhone yang bisa tersambung";
+/// Nama yang muncul di daftar Pencerminan Layar iPhone. uxplay-windows selalu memakai namanya sendiri.
+pub const AIRPLAY_NAME: &str = "uxplay-windows";
+pub const AIRPLAY_HIDDEN: &str = "Pastikan iPhone dan komputer berada di Wi-Fi yang sama, dan Wi-Fi itu bukan jaringan tamu. Saat Windows Firewall bertanya soal uxplay-windows, pilih Izinkan. Bila uxplay-windows sudah berjalan sendiri, keluarkan dulu lewat ikonnya di dekat jam.";
+pub const AIRPLAY_FIREWALL: Option<&str> = None;
+/// Penerima AirPlay yang mungkin terpasang.
+pub fn airplay_programs() -> Vec<std::path::PathBuf> {
+    let installed = std::env::var_os("ProgramFiles").map(|d| std::path::Path::new(&d).join("uxplay-windows/uxplay-windows.exe"));
+    std::iter::once("uxplay.exe".into()).chain(installed).collect()
+}
+
+pub fn tie_to_us(_: &mut std::process::Command) {}
+
+/// Saluran bernama tempat program lain menulis seolah ke berkas biasa.
+pub struct Pipe {
+    name: String,
+    handle: OwnedHandle,
+}
+
+impl Pipe {
+    pub fn new() -> Result<Self> {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        // Garis miring biasa juga diterima Windows, dan tidak perlu digandakan di dalam perintah GStreamer.
+        let name = format!("//./pipe/zionly-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
+        let mode = PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS;
+        // SAFETY: namanya hidup selama panggilan, dan pegangannya langsung dimiliki `OwnedHandle`.
+        let handle = unsafe {
+            let h = CreateNamedPipeW(&HSTRING::from(&name), PIPE_ACCESS_INBOUND, mode, 1, 0, 1 << 20, 0, None);
+            anyhow::ensure!(!h.is_invalid(), windows::core::Error::from_thread());
+            OwnedHandle::from_raw_handle(h.0)
+        };
+        Ok(Self { name, handle })
+    }
+    pub fn address(&self) -> String {
+        self.name.clone()
+    }
+    /// Menunggu penulis berikutnya. Bacaannya berakhir saat penulis itu selesai.
+    pub fn accept(&self) -> std::io::Result<std::fs::File> {
+        let h = HANDLE(self.handle.as_raw_handle());
+        // SAFETY: pegangannya milik `self` dan masih terbuka. Memutus saluran yang belum tersambung tidak berakibat apa-apa.
+        unsafe {
+            let _ = DisconnectNamedPipe(h);
+            match ConnectNamedPipe(h, None) {
+                Err(e) if e.code() != ERROR_PIPE_CONNECTED.to_hresult() => return Err(e.into()),
+                _ => {}
+            }
+        }
+        Ok(self.handle.try_clone()?.into())
+    }
+}
 
 pub fn is_wayland() -> bool {
     false

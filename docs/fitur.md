@@ -19,7 +19,8 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 | Login TikTok di dalam aplikasi | Dibatasi TikTok | Login hanya di jendela TikTok untuk mengambil key | [1] |
 | Ambil stream key dari halaman TikTok | Belum diuji | Diuji dengan halaman tiruan, belum dengan akun nyata | [tiktok.md](tiktok.md) |
 | Isi server dan stream key sendiri | Diuji | Ke server RTMP lokal | [7] |
-| Judul, topik, dan sampul LIVE | Dibatasi TikTok | Diisi di halaman TikTok | [1], [3] |
+| Judul dan topik LIVE | Belum diuji | Diisi di jendela Mulai LIVE, lalu diisikan ke halaman TikTok yang terbuka. Pilihan topik dibaca dari halaman itu. Lulus dengan halaman tiruan, belum dengan akun nyata. Bila halamannya tidak punya isian itu, Zionly mengatakannya | [1], [3], [tiktok.md](tiktok.md) |
+| Sampul LIVE | Dibatasi TikTok | Diisi di halaman TikTok | [1], [3] |
 | Impor susunan dari OBS Studio | Diuji | Dengan berkas buatan yang mengikuti format OBS, belum dengan koleksi nyata. Suara dan filter lain tidak ikut, dan itu disebutkan setelah impor | [3] |
 | Ringkasan setelah LIVE | Diuji | Durasi, penonton terbanyak, suka, pengikut, koin, frame hilang | [2] |
 
@@ -55,9 +56,9 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 | Gambar dan video, ulang, suara | Diuji | Tes otomatis | [1] |
 | Teks, warna, gradasi | Diuji | | [1] |
 | Halaman web dan overlay lewat tautan | Diuji | Tes otomatis dengan Chrome | [1], [4] |
-| Layar, suara, dan kamera ponsel Android lewat USB | Belum diuji | Butuh `adb` dan Debugging USB. Kamera butuh Android 12, suara Android 11. Lulus tes otomatis dengan ponsel tiruan di FFmpeg 4.2, 6.1, dan 9.1, belum dengan ponsel sungguhan | [1], [4] |
+| Layar, suara, dan kamera ponsel Android lewat USB atau Wi-Fi | Belum diuji | Butuh `adb` dan Debugging USB. Sampai 1920 piksel dan 60 fps. Tersambung sendiri saat dicolok; Wi-Fi disiapkan sekali lewat kabel atau kode. Kamera butuh Android 12, suara Android 11. Lulus tes otomatis dengan ponsel tiruan di FFmpeg 4.2, 6.1, dan 9.1, belum dengan ponsel sungguhan | [1], [4] |
 | Kamera jaringan: RTSP, HTTP, RTMP, SRT | Diuji | Untuk kamera IP dan aplikasi kamera di Android atau iPhone. Tes otomatis lewat HTTP | [4] |
-| Layar iPhone | Tidak bisa | Protokol AirPlay dan USB Apple tidak terbuka untuk aplikasi lain. Di Linux bisa memakai UxPlay, lalu jendelanya ditangkap | [1], [4] |
+| Layar dan suara iPhone atau iPad | Belum diuji | Lewat AirPlay dengan UxPlay yang dipasang pengguna. Bisa di Wi-Fi yang sama, atau lewat kabel dengan Hotspot Pribadi. Jalur gambarnya lulus dengan kode UxPlay 1.68 dan 1.73 dan video uji, belum dengan iPhone sungguhan. Di Windows, uxplay-windows 2.0.0 berjalan dengan pengaturan Zionly di GitHub Actions | [1], [4], [UxPlay](https://github.com/FDH2/UxPlay) |
 | Kamera virtual sebagai keluaran | Belum diuji | Linux lewat modul v4l2loopback, Windows lewat kamera virtual bawaan OBS Studio. Susunan datanya lulus tes otomatis, tetapi belum dicoba di aplikasi rapat | [4] |
 
 ## Gambar

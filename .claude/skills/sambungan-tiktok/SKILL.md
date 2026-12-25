@@ -1,6 +1,6 @@
 ---
 name: sambungan-tiktok
-description: Pakai saat mengubah chat LIVE, gift, angka penonton, atau pengambilan stream key TikTok.
+description: Pakai saat mengubah chat LIVE, gift, angka penonton, pengambilan stream key, atau judul dan topik LIVE TikTok.
 ---
 
 # Sambungan TikTok
@@ -21,6 +21,10 @@ Baca `docs/tiktok.md` dulu. Semua kodenya tinggal di `crates/tiktok` dan hanya m
 2. Ubah pesannya menjadi `LiveEvent`, lalu panggil `Feed::apply(event, waktu, false)`.
 3. Tambah varian `Source` di `feed.rs` dan `FeedKind` di `domain`.
 4. Jelaskan di antarmuka siapa yang menerima data pengguna.
+
+## Judul dan topik
+
+`live_form.js` berjalan di halaman TikTok yang terlihat dan hanya mengisi yang diminta pengguna. Jangan menambah daftar topik tetap, jangan menekan tombol mulai LIVE, dan laporkan "terisi" hanya setelah nilainya dibaca ulang. Halaman tiruannya ada di `crates/tiktok/tests/formulir-live.html`.
 
 ## Aturan gift
 
