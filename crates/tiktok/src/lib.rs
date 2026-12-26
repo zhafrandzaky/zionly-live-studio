@@ -6,5 +6,6 @@ pub mod credentials;
 mod euler_feed;
 pub mod feed;
 pub mod live_form;
+pub mod moderation;
 mod page_feed;
 mod wire;

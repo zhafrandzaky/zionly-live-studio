@@ -1,6 +1,6 @@
 //! Membaca pesan webcast (protobuf). Hanya bidang yang dipakai aplikasi yang diurai.
 use std::io::Read;
-use zionly_domain::live::LiveEvent;
+use zionly_domain::live::{LiveEvent, Person};
 
 const MAX_UNPACKED: u64 = 16 << 20;
 
@@ -72,10 +72,9 @@ impl<'a> Msg<'a> {
     fn count(self, n: u32) -> u32 {
         u32::try_from(self.int(n)).unwrap_or(0)
     }
-    fn user(self, n: u32) -> String {
+    fn user(self, n: u32) -> Option<Person> {
         let u = self.msg(n);
-        let nick = u.text(3);
-        if nick.is_empty() { u.text(38) } else { nick }
+        person(u.text(3), u.text(38))
     }
 }
 
@@ -84,6 +83,12 @@ pub fn clean(s: &str) -> String {
     let s: String =
         s.chars().filter(|c| !c.is_control() && !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')).take(500).collect();
     s.trim().to_owned()
+}
+
+/// Nama akun dipakai sebagai nama tampilan bila yang satu itu kosong.
+pub fn person(name: String, handle: String) -> Option<Person> {
+    let name = if name.is_empty() { handle.clone() } else { name };
+    (!name.is_empty()).then_some(Person { name, handle })
 }
 
 /// Satu bingkai WebSocket dari halaman LIVE.
@@ -112,7 +117,7 @@ pub fn decode_batch(raw: &[u8]) -> Vec<LiveEvent> {
 }
 
 fn decode_message(kind: &str, m: Msg) -> Option<LiveEvent> {
-    let named = |n| Some(m.user(n)).filter(|u| !u.is_empty());
+    let named = |n| m.user(n);
     Some(match kind {
         "WebcastChatMessage" => LiveEvent::Chat { user: named(2)?, text: Some(m.text(3)).filter(|t| !t.is_empty())? },
         "WebcastGiftMessage" => {
@@ -129,7 +134,7 @@ fn decode_message(kind: &str, m: Msg) -> Option<LiveEvent> {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn gift(user: String, name: String, count: u32, diamonds: u32, id: u64, group: u64, gift_type: u64, ended: bool) -> LiveEvent {
+pub fn gift(user: Person, name: String, count: u32, diamonds: u32, id: u64, group: u64, gift_type: u64, ended: bool) -> LiveEvent {
     let name = if name.is_empty() { format!("Gift {id}") } else { name };
     // Hanya jenis 1 yang bisa beruntun; jumlahnya final setelah rangkaian berakhir.
     LiveEvent::Gift {
@@ -142,7 +147,7 @@ pub fn gift(user: String, name: String, count: u32, diamonds: u32, id: u64, grou
     }
 }
 
-pub fn social(user: String, action: u64, shared: bool, followed: bool) -> Option<LiveEvent> {
+pub fn social(user: Person, action: u64, shared: bool, followed: bool) -> Option<LiveEvent> {
     if action == 1 || (followed && !shared) {
         Some(LiveEvent::Follow { user })
     } else if shared || action == 3 {
@@ -171,16 +176,17 @@ mod tests {
     fn decodes_independent_fixture() {
         let e = decode_push_frame(&fixture());
         let s = String::from;
+        let u = |name: &str| Person { name: name.into(), handle: name.to_lowercase() };
         assert_eq!(
             e,
             [
-                LiveEvent::Chat { user: s("Rani"), text: s("halo kak 👋") },
-                LiveEvent::Gift { user: s("budi88"), name: s("Rose"), count: 5, diamonds_each: 1, streak: s("5655/77"), finished: false },
-                LiveEvent::Gift { user: s("budi88"), name: s("Rose"), count: 7, diamonds_each: 1, streak: s("5655/77"), finished: true },
-                LiveEvent::Like { user: s("Rani"), count: 15, total: Some(1200) },
-                LiveEvent::Join { user: s("Sari") },
-                LiveEvent::Follow { user: s("Sari") },
-                LiveEvent::Share { user: s("Rani") },
+                LiveEvent::Chat { user: u("Rani"), text: s("halo kak 👋") },
+                LiveEvent::Gift { user: u("budi88"), name: s("Rose"), count: 5, diamonds_each: 1, streak: s("5655/77"), finished: false },
+                LiveEvent::Gift { user: u("budi88"), name: s("Rose"), count: 7, diamonds_each: 1, streak: s("5655/77"), finished: true },
+                LiveEvent::Like { user: u("Rani"), count: 15, total: Some(1200) },
+                LiveEvent::Join { user: u("Sari") },
+                LiveEvent::Follow { user: u("Sari") },
+                LiveEvent::Share { user: u("Rani") },
                 LiveEvent::Viewers { now: 321 },
                 LiveEvent::Ended,
             ]

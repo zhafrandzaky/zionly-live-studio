@@ -16,7 +16,7 @@ use zionly_media::ffmpeg::Codec;
 use zionly_media::output::rtmp_url;
 use zionly_media::widgets::group;
 use zionly_media::{ffmpeg, platform};
-use zionly_tiktok::credentials::{Progress, Session, forget_login};
+use zionly_tiktok::credentials::{Address, Credentials, Progress, Session, forget_login};
 use zionly_tiktok::live_form::{Details, Field, Form};
 
 /// Hasil uji performa: nama encoder dan kecepatannya, atau `None` bila gagal.
@@ -110,7 +110,7 @@ pub fn show(app: &mut App, ctx: &egui::Context, p: &mut Project) {
                 Dialog::Audio(id) => audio(app, ui, p, *id),
                 Dialog::Sounds => sounds(app, ui, p),
                 Dialog::Gifts => gifts(ui, p),
-                Dialog::Blocked(t) => blocked(app, ui, p, t),
+                Dialog::Blocked(t) => blocked(ui, p, t),
                 Dialog::Summary(s) => summary(ui, s),
             }
         });
@@ -124,7 +124,9 @@ pub fn show(app: &mut App, ctx: &egui::Context, p: &mut Project) {
             _ => None,
         };
     }
-    if app.dialog.is_none() && !app.cast.on_air() && !matches!(app.login.as_ref().map(|l| l.progress()), Some(Progress::Found(_))) {
+    // Jendela untuk menyiapkan LIVE ditutup bersama dialognya. Yang dipakai untuk mengatur penonton dibiarkan.
+    let unused = |l: &Session| !l.is_hidden() && !matches!(l.progress(), Progress::Found(_) | Progress::Visiting);
+    if app.dialog.is_none() && app.errand.is_none() && !app.cast.on_air() && app.login.as_ref().is_some_and(unused) {
         app.login = None;
     }
 }
@@ -428,7 +430,7 @@ fn search_there(app: &App, ui: &Ui, form: &Form, typed: Option<String>) {
 
 fn fate(ui: &mut Ui, name: &str, now: &Field, want: &str, busy: bool, found: Option<&Progress>) {
     let (text, color) = match (now, found) {
-        (_, None | Some(Progress::Opening | Progress::Closed | Progress::Failed(_))) => return,
+        (_, None | Some(Progress::Visiting | Progress::Opening | Progress::Closed | Progress::Failed(_))) => return,
         (Field::Unseen, Some(Progress::NotOffered)) => {
             (format!("TikTok tidak menyediakan isian {} di web untuk akun ini.", name.to_lowercase()), theme::LIVE)
         }
@@ -463,18 +465,26 @@ fn ingredients(app: &mut App, ui: &mut Ui, p: &mut Project, found: Option<&Progr
                 app.login = None;
             }
         } else if icons::wide(ui, Icon::Key, "Buka TikTok", None, 0.0).clicked() {
-            app.login = Some(Session::open(data_dir().join("profil-tiktok"), wanted(p)));
+            match app.login.as_ref().filter(|l| l.is_open() && !l.is_hidden()) {
+                // Jendelanya sudah terbuka untuk mengatur penonton.
+                Some(l) if found == Some(&Progress::Visiting) => l.prepare_live(),
+                _ => app.login = Some(Session::open(data_dir().join("profil-tiktok"), wanted(p), app.login.take())),
+            }
         }
         let (text, color) = match found {
-            None | Some(Progress::Closed) => ("", theme::MUTED),
+            None | Some(Progress::Closed | Progress::Visiting) => ("", theme::MUTED),
             Some(Progress::Opening) => ("Membuka peramban", theme::MUTED),
             Some(Progress::Waiting) => ("Menunggu Anda memulai LIVE di jendela TikTok", theme::ACCENT),
             Some(Progress::NotOffered) => ("TikTok hanya menawarkan aplikasi LIVE Studio untuk akun ini, tanpa stream key", theme::LIVE),
+            Some(Progress::Found(Credentials { landscape: Some(_), .. })) => ("Alamat potret dan lanskap diterima", theme::OK),
             Some(Progress::Found(_)) => ("Stream key diterima", theme::OK),
             Some(Progress::Failed(e)) => (e.as_str(), theme::LIVE),
         };
         ui.add(egui::Label::new(RichText::new(text).color(color)).wrap());
     });
+    if !p.settings.dual && matches!(found, Some(Progress::Found(Credentials { landscape: Some(_), .. }))) {
+        note(ui, "TikTok juga memberi alamat untuk kanvas lanskap. Nyalakan mode Dual sebelum mulai bila ingin mengirim keduanya.");
+    }
     if let Some(l) = app.login.as_ref().filter(|_| matches!(found, Some(Progress::Waiting | Progress::NotOffered)))
         && ui.link("Tombol LIVE tidak ada? Coba halaman LIVE Producer").clicked()
     {
@@ -500,7 +510,8 @@ fn ingredients(app: &mut App, ui: &mut Ui, p: &mut Project, found: Option<&Progr
         note(
             ui,
             &format!(
-                "TikTok menerima kanvas {}. Lewat RTMP satu key hanya membawa satu gambar, jadi kanvas satunya butuh server dan key sendiri.",
+                "Isian di atas menerima kanvas {}. Satu key hanya membawa satu gambar. Bila TikTok memberi alamat kedua untuk LIVE yang sama, \
+                 isian ini terisi sendiri. Bila tidak, isi dengan server dan key akun atau platform lain, atau biarkan kosong.",
                 side(p.orientation)
             ),
         );
@@ -510,6 +521,16 @@ fn ingredients(app: &mut App, ui: &mut Ui, p: &mut Project, found: Option<&Progr
         row(ui, "Stream key", |ui| {
             ui.add(TextEdit::singleline(&mut app.second.1).password(true).desired_width(400.0));
         });
+    }
+    if wants_second(app, p) {
+        let each = p.settings.video_kbps + p.settings.audio_kbps;
+        note(
+            ui,
+            &format!(
+                "Dua siaran butuh unggahan stabil sekitar {:.1} Mbps dan menjalankan dua encoder sekaligus. Bila tersendat, turunkan resolusi atau bitrate di Pengaturan.",
+                (each * 2) as f32 * 1.25 / 1000.0
+            ),
+        );
     }
     ui.separator();
     ui.checkbox(&mut p.settings.record_while_live, "Rekam juga ke komputer");
@@ -523,20 +544,45 @@ fn ingredients(app: &mut App, ui: &mut Ui, p: &mut Project, found: Option<&Progr
     }
 }
 
+fn wants_second(app: &App, p: &Project) -> bool {
+    p.settings.dual && !(app.second.0.trim().is_empty() && app.second.1.trim().is_empty())
+}
+
+/// Alamat untuk siaran utama dan siaran kedua. TikTok memberi potret lebih dulu, sedangkan siaran utama mengikuti kanvas utama.
+fn by_canvas(c: &Credentials, dual: bool, main: Orientation) -> (&Address, Option<&Address>) {
+    match (&c.landscape, main) {
+        (Some(l), Orientation::Landscape) if dual => (l, Some(&c.main)),
+        (Some(l), Orientation::Portrait) if dual => (&c.main, Some(l)),
+        _ => (&c.main, None),
+    }
+}
+
+/// Menyalin alamat dari TikTok ke isian, sekali saja, supaya yang diketik pengguna sesudahnya tidak tertimpa.
+fn take_addresses(app: &mut App, p: &mut Project, c: &Credentials) {
+    let now = (c.clone(), p.settings.dual, p.orientation);
+    if app.taken.as_ref() == Some(&now) {
+        return;
+    }
+    let (main, second) = by_canvas(c, p.settings.dual, p.orientation);
+    p.settings.server.clone_from(&main.server);
+    app.key.clone_from(&main.key);
+    if let Some(a) = second {
+        app.second = (a.server.clone(), a.key.clone());
+    }
+    app.taken = Some(now);
+}
+
 fn go_live(app: &mut App, ui: &mut Ui, p: &mut Project) -> Next {
     heading(ui, "Mulai LIVE");
-    let found = app.login.as_ref().map(|l| l.progress());
-    if let Some(Progress::Found(c)) = &found
-        && app.key != c.key
-    {
-        p.settings.server.clone_from(&c.server);
-        app.key.clone_from(&c.key);
+    let found = app.login.as_ref().filter(|l| !l.is_hidden()).map(|l| l.progress());
+    if let Some(Progress::Found(c)) = &found {
+        take_addresses(app, p, c);
     }
     // Di jendela yang pendek isinya digulir, supaya tombol Mulai LIVE tidak pernah terpotong.
     let room = (ui.ctx().content_rect().height() - 210.0).max(200.0);
     ScrollArea::vertical().max_height(room).show(ui, |ui| ingredients(app, ui, p, found.as_ref()));
     let main = rtmp_url(&p.settings.server, &app.key);
-    let second = p.settings.dual && !(app.second.0.trim().is_empty() && app.second.1.trim().is_empty());
+    let second = wants_second(app, p);
     let check = main.and(if second { rtmp_url(&app.second.0, &app.second.1) } else { Ok(String::new()) });
     let problem = if !ffmpeg::available() { Some("FFmpeg belum terpasang") } else { check.err() };
     if let Some(e) = problem {
@@ -858,15 +904,14 @@ fn gifts(ui: &mut Ui, p: &mut Project) -> Next {
     done(ui)
 }
 
-fn blocked(app: &App, ui: &mut Ui, p: &mut Project, text: &mut String) -> Next {
+fn blocked(ui: &mut Ui, p: &mut Project, text: &mut String) -> Next {
     heading(ui, "Kata yang disembunyikan");
     ui.label("Satu kata atau frasa per baris.");
     ui.add(TextEdit::multiline(text).desired_rows(8).desired_width(f32::INFINITY));
-    note(ui, "Chat yang memuatnya hilang dari panel dan overlay Zionly saja. Untuk memblokir di TikTok, atur di aplikasi TikTok.");
+    note(ui, "Chat yang memuatnya hilang dari panel dan overlay Zionly saja, tidak di TikTok.");
     match actions(ui, "Simpan", true, false) {
         (true, _) => {
             let words: Vec<String> = text.lines().map(|l| l.trim().to_lowercase()).filter(|l| !l.is_empty()).collect();
-            app.engine.feed.lock().blocked.clone_from(&words);
             p.settings.chat.blocked = words;
             Next::Close
         }
@@ -1013,4 +1058,24 @@ fn wizard(app: &mut App, ui: &mut Ui, p: &mut Project, w: &mut Wizard) -> Next {
         }
     });
     next
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_canvas_gets_its_own_address() {
+        let at = |key: &str| Address { server: "rtmp://a.b/c".into(), key: key.into() };
+        let both = Credentials { main: at("potret"), landscape: Some(at("lanskap")) };
+        let keys = |c: &Credentials, dual, o| {
+            let (main, second) = by_canvas(c, dual, o);
+            (main.key.clone(), second.map(|a| a.key.clone()))
+        };
+        assert_eq!(keys(&both, true, Orientation::Portrait), ("potret".into(), Some("lanskap".into())));
+        assert_eq!(keys(&both, true, Orientation::Landscape), ("lanskap".into(), Some("potret".into())));
+        assert_eq!(keys(&both, false, Orientation::Landscape), ("potret".into(), None));
+        let one = Credentials { landscape: None, ..both };
+        assert_eq!(keys(&one, true, Orientation::Landscape), ("potret".into(), None));
+    }
 }

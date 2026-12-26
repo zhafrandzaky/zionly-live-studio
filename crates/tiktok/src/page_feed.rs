@@ -155,6 +155,6 @@ mod tests {
         })
         .expect("sambungan");
         assert_eq!(got.len(), 9);
-        assert!(matches!(&got[0], LiveEvent::Chat { user, .. } if user == "Rani"));
+        assert!(matches!(&got[0], LiveEvent::Chat { user, .. } if user.name == "Rani"));
     }
 }

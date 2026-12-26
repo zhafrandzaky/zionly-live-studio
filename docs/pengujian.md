@@ -37,6 +37,7 @@ Tutup dan buka lagi Terminal, lalu buka `zionly-live-studio.exe`.
 12. **iPhone**, bila ada. Pasang UxPlay, tambahkan sumber iPhone, lalu di iPhone buka Pusat Kontrol, Pencerminan Layar, dan pilih nama yang tertulis di Pengaturan sumber. Putar iPhone ke samping: gambarnya harus ikut berputar.
 13. **Kamera virtual**, bila perlu. Nyalakan lewat ikon kamera di atas pratinjau, lalu pilih kameranya di aplikasi lain.
 14. **LIVE.** Bila akun punya akses, tekan Mulai LIVE, isi judul, lalu tekan Buka TikTok. Periksa apakah judul terisi dan daftar topik muncul, lalu mulai LIVE dan sambungkan chat. Ini bagian yang paling perlu dicoba, karena belum pernah diuji dengan TikTok sungguhan.
+15. **Atur penonton.** Selama LIVE dan chat tersambung, minta teman berkomentar dari akun lain. Klik komentarnya, pilih Bisukan, login sekali, lalu pilih lamanya. Periksa di ponsel teman itu bahwa ia tidak bisa berkomentar, lalu batalkan lewat ikon Kelola penonton. Ulangi untuk Jadikan moderator dan Blokir.
 
 ## Sudah diuji di mana
 
@@ -44,7 +45,7 @@ Tutup dan buka lagi Terminal, lalu buka `zionly-live-studio.exe`.
 | --- | --- |
 | Ubuntu 20.04 dan 24.04, Mint 22, Debian 11 dan 12, Fedora, Arch, CachyOS, openSUSE Tumbleweed (kontainer, X11 virtual) | Pasang dari arsip, rekam dua detik, buka aplikasi |
 | Windows Server di GitHub Actions, FFmpeg 9.1 | Semua tes otomatis termasuk rekam dan siaran RTMP lokal, buka aplikasi. Antarmukanya belum dicoba dengan tangan |
-| Ubuntu 24.04, X11, tanpa GPU | Semua tes otomatis, antarmuka, rekam, siaran RTMP lokal |
+| Ubuntu 24.04, X11, tanpa GPU | Semua tes otomatis, antarmuka, rekam, siaran RTMP lokal, dua siaran potret dan lanskap bersamaan |
 | FFmpeg 4.2, 6.1, dan 9.1 di Ubuntu 24.04 | Rekam potret dan lanskap bersamaan, siaran RTMP lokal, sambung ulang |
 | Ubuntu 24.04, Wayland (sway), tanpa GPU | Antarmuka dan tangkapan lewat portal tiruan |
 

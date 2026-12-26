@@ -16,7 +16,7 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 | Kemampuan | Status | Catatan | Sumber |
 | --- | --- | --- | --- |
 | Panduan awal: jenis LIVE, kamera, mikrofon, uji performa | Diuji | Uji performa mengukur encoder, bukan internet | [1], [3] |
-| Login TikTok di dalam aplikasi | Dibatasi TikTok | Login hanya di jendela TikTok untuk mengambil key | [1] |
+| Login TikTok di dalam aplikasi | Dibatasi TikTok | Login hanya di jendela TikTok, untuk mengambil key dan mengatur penonton | [1] |
 | Ambil stream key dari halaman TikTok | Belum diuji | Diuji dengan halaman tiruan, belum dengan akun nyata | [tiktok.md](tiktok.md) |
 | Isi server dan stream key sendiri | Diuji | Ke server RTMP lokal | [7] |
 | Judul dan topik LIVE | Belum diuji | Diisi di jendela Mulai LIVE, lalu diisikan ke halaman TikTok yang terbuka. Pilihan topik dibaca dari halaman itu. Lulus dengan halaman tiruan, belum dengan akun nyata. Bila halamannya tidak punya isian itu, Zionly mengatakannya | [1], [3], [tiktok.md](tiktok.md) |
@@ -32,7 +32,8 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 | Templat adegan | Diuji | Ngobrol, game, dua kamera, jeda, kosong | [3] |
 | Transisi langsung, memudar, bergeser | Diuji | Tes otomatis | [4] |
 | Kanvas potret dan lanskap | Diuji | | [1], [5] |
-| Mode dual dengan tata letak terpisah | Diuji | Rekam dua berkas; siaran kedua butuh key sendiri | [5] |
+| Mode dual dengan tata letak terpisah | Diuji | Rekam dua berkas, atau dua siaran bersamaan ke dua server lokal | [5] |
+| Satu LIVE TikTok dengan potret dan lanskap | Belum diuji | Alamat kedua terisi sendiri bila TikTok memberikannya. Lihat [tiktok.md](tiktok.md) | [5] |
 | Satu LIVE yang tampil di dua orientasi | Dibatasi TikTok | Hanya lewat aplikasi TikTok | [5] |
 | Pindah, ubah ukuran, putar, potong, tempel ke tepi | Diuji | | [1], [4] |
 | Salin, tempel, dan gandakan sumber | Diuji | Juga antar adegan | [4] |
@@ -99,7 +100,9 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 | Sembunyikan kata | Diuji | Hanya di tampilan Zionly | [4] |
 | Polling resmi, kotak harta, game interaktif | Dibatasi TikTok | | [2], [6] |
 | Co-host, multi-guest, match, Play Together | Dibatasi TikTok | | [2], [6] |
-| Bisukan atau blokir penonton, moderator | Dibatasi TikTok | Lewat aplikasi TikTok | [4] |
+| Bisukan (dengan lamanya), blokir, dan moderator dari komentar | Belum diuji | Berjalan di halaman resmi TikTok dengan login pengguna. Lulus di halaman tiruan | [4] |
+| Kelola penonton: daftar dan pembatalan | Belum diuji | Lulus di halaman tiruan. Daftar dibaca dari TikTok selama LIVE | [4] |
+| Sembunyikan penonton di Zionly saja | Diuji | Hilang dari panel, jendela mengambang, dan overlay | Zionly |
 
 ## Keluaran
 

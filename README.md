@@ -21,8 +21,9 @@ Zionly bukan produk TikTok dan tidak berafiliasi dengan TikTok. Logo, ikon, gamb
 - Efek wajah, masker, dan avatar yang mengikuti kepala
 - Efek dinamis: fokus, sorot, zoom sekejap, dan getar
 - Audio mixer dengan peredam bising dan gema, tunda suara, mono, dan pantauan di headphone
-- Mode dual: kanvas potret dan lanskap aktif bersamaan dengan tata letak masing-masing
+- Mode dual: kanvas potret dan lanskap aktif bersamaan dengan tata letak masing-masing, dan bisa disiarkan ke dua tujuan sekaligus
 - Panel chat dan gift, dan jendela chat mengambang yang bisa tembus pandang
+- Bisukan, blokir, atau jadikan moderator langsung dari komentar, dan batalkan lewat Kelola penonton
 - Putar ulang momen terakhir, juga otomatis saat ada gift besar
 - Kamera virtual untuk aplikasi rapat dan aplikasi lain
 - Rekam MP4 (H.264 atau HEVC) dan siaran RTMP atau RTMPS yang menyambung ulang sendiri

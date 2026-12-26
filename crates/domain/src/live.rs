@@ -1,15 +1,57 @@
 //! Kejadian selama LIVE dan ringkasannya, terlepas dari cara kejadian itu didapat.
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
+
+/// Penonton. Nama tampilan bisa diganti kapan saja, sedangkan nama akun tetap.
+#[derive(Clone, Default, PartialEq, Debug, Serialize, Deserialize)]
+pub struct Person {
+    pub name: String,
+    /// Nama akun tanpa `@`. Kosong bila sambungan tidak membawanya.
+    pub handle: String,
+}
+
+impl Person {
+    /// Yang membedakan seorang penonton dari yang lain.
+    fn key(&self) -> &str {
+        if self.handle.is_empty() { &self.name } else { &self.handle }
+    }
+    pub fn is(&self, other: &Self) -> bool {
+        if self.handle.is_empty() || other.handle.is_empty() { self.name == other.name } else { self.handle == other.handle }
+    }
+}
+
+impl From<&str> for Person {
+    fn from(name: &str) -> Self {
+        Self { name: name.into(), handle: String::new() }
+    }
+}
+
+/// Kedudukan seorang penonton di TikTok.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Standing {
+    Muted,
+    Blocked,
+    Moderator,
+}
+
+/// Penonton yang dibisukan, diblokir, atau dijadikan moderator.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub struct Record {
+    pub who: Person,
+    pub standing: Standing,
+    /// Kapan bisunya berakhir, dalam milidetik sejak 1970, bila diketahui.
+    pub until_ms: Option<u64>,
+}
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum LiveEvent {
     Chat {
-        user: String,
+        user: Person,
         text: String,
     },
     /// `streak` menandai rangkaian gift yang sama. `finished` = jumlahnya sudah final.
     Gift {
-        user: String,
+        user: Person,
         name: String,
         count: u32,
         diamonds_each: u32,
@@ -17,23 +59,37 @@ pub enum LiveEvent {
         finished: bool,
     },
     Follow {
-        user: String,
+        user: Person,
     },
     Share {
-        user: String,
+        user: Person,
     },
     Like {
-        user: String,
+        user: Person,
         count: u32,
         total: Option<u64>,
     },
     Join {
-        user: String,
+        user: Person,
     },
     Viewers {
         now: u32,
     },
     Ended,
+}
+
+impl LiveEvent {
+    pub fn user(&self) -> Option<&Person> {
+        match self {
+            Self::Chat { user, .. }
+            | Self::Gift { user, .. }
+            | Self::Follow { user }
+            | Self::Share { user }
+            | Self::Like { user, .. }
+            | Self::Join { user } => Some(user),
+            Self::Viewers { .. } | Self::Ended => None,
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -100,8 +156,10 @@ pub struct Feed {
     pub totals: Totals,
     pub poll: Poll,
     /// Kata yang disembunyikan dari panel dan overlay, huruf kecil.
-    pub blocked: Vec<String>,
-    gifters: HashMap<String, u64>,
+    blocked: Vec<String>,
+    /// Penonton yang disembunyikan dari panel dan overlay.
+    hidden: Vec<Person>,
+    gifters: HashMap<String, (Person, u64)>,
     /// Berubah setiap ada kejadian, untuk mengetahui perlu tidaknya menggambar ulang.
     pub seq: u64,
 }
@@ -115,6 +173,7 @@ impl Default for Feed {
             totals: Totals::default(),
             poll: Poll::default(),
             blocked: vec![],
+            hidden: vec![],
             gifters: HashMap::new(),
             seq: 0,
         }
@@ -125,33 +184,57 @@ const MAX_ROWS: usize = 400;
 const MAX_ALERTS: usize = 50;
 
 impl Feed {
-    /// Mengosongkan data LIVE sebelumnya; daftar kata tetap.
+    /// Mengosongkan data LIVE sebelumnya; daftar yang disembunyikan tetap.
     pub fn reset(&mut self) {
-        *self = Self { blocked: std::mem::take(&mut self.blocked), seq: self.seq, ..Self::default() };
+        let (blocked, hidden) = (std::mem::take(&mut self.blocked), std::mem::take(&mut self.hidden));
+        *self = Self { blocked, hidden, seq: self.seq, ..Self::default() };
+    }
+
+    /// Menyamakan daftar yang disembunyikan dengan pengaturan. Penonton yang baru masuk daftar langsung hilang dari layar.
+    pub fn hide(&mut self, words: &[String], people: &[Person]) {
+        if self.blocked != words {
+            self.blocked = words.to_vec();
+        }
+        if self.hidden != people {
+            self.hidden = people.to_vec();
+            let seen = |r: &Row| r.event.user().is_none_or(|u| !people.iter().any(|h| h.is(u)));
+            self.rows.retain(seen);
+            self.alerts.retain(seen);
+            self.seq += 1;
+        }
+    }
+
+    fn is_hidden(&self, p: &Person) -> bool {
+        self.hidden.iter().any(|h| h.is(p))
     }
 
     /// Pemberi gift terbanyak, urut dari yang terbesar.
     pub fn ranking(&self, n: usize) -> Vec<(String, u64)> {
-        let mut v: Vec<_> = self.gifters.iter().map(|(u, d)| (u.clone(), *d)).collect();
+        let mut v: Vec<_> = self.gifters.values().filter(|(u, _)| !self.is_hidden(u)).map(|(u, d)| (u.name.clone(), *d)).collect();
         v.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
         v.truncate(n);
         v
     }
 
     pub fn apply(&mut self, event: LiveEvent, at_ms: u64, test: bool) {
+        let hidden = event.user().is_some_and(|u| self.is_hidden(u));
         if let LiveEvent::Chat { user, text } = &event {
             let low = text.to_lowercase();
             if self.blocked.iter().any(|w| !w.is_empty() && low.contains(w)) {
                 return;
             }
-            if !test {
-                self.poll.vote(user, text);
+            if !test && !hidden {
+                self.poll.vote(user.key(), text);
             }
         }
         self.seq += 1;
         let row = Row { seq: self.seq, at_ms, event, test };
         if !test {
             self.count(&row.event);
+        }
+        // Hitungannya tetap masuk, karena koin dan sukanya memang diterima.
+        if hidden {
+            return;
         }
         match &row.event {
             LiveEvent::Viewers { .. } => return,
@@ -193,7 +276,8 @@ impl Feed {
             LiveEvent::Gift { user, count, diamonds_each, finished: true, .. } => {
                 let d = *count as u64 * *diamonds_each as u64;
                 t.diamonds += d;
-                *self.gifters.entry(user.clone()).or_default() += d;
+                let sum = self.gifters.entry(user.key().to_owned()).or_default();
+                *sum = (user.clone(), sum.1 + d);
             }
             _ => {}
         }
@@ -264,10 +348,35 @@ mod tests {
     }
 
     #[test]
+    fn hidden_viewers_leave_the_screen_but_their_gifts_still_count() {
+        let who = |name: &str, handle: &str| Person { name: name.into(), handle: handle.into() };
+        let chat = |user| LiveEvent::Chat { user, text: "1".into() };
+        let mut f = Feed::default();
+        f.poll.start(2);
+        for u in [who("Rani", "rani1"), who("Rani", "rani2")] {
+            f.apply(chat(u.clone()), 0, false);
+            f.apply(LiveEvent::Follow { user: u }, 0, false);
+        }
+        f.hide(&[], &[who("Nama Lama", "rani1")]);
+        assert_eq!((f.rows.len(), f.alerts.len()), (2, 1), "akun bernama sama tidak ikut hilang");
+        let gift = |user| LiveEvent::Gift { user, name: "Rose".into(), count: 5, diamonds_each: 1, streak: "1".into(), finished: true };
+        f.apply(gift(who("Ganti Nama", "rani1")), 0, false);
+        f.apply(chat(who("Ganti Nama", "rani1")), 0, false);
+        assert_eq!((f.rows.len(), f.alerts.len(), f.totals.diamonds, f.poll.counts()), (2, 1, 5, vec![2, 0]));
+        assert!(f.ranking(5).is_empty());
+        f.reset();
+        f.apply(chat(who("Rani", "rani1")), 0, false);
+        assert!(f.rows.is_empty(), "tetap tersembunyi di LIVE berikutnya");
+        f.hide(&[], &[]);
+        f.apply(chat(who("Rani", "rani1")), 0, false);
+        assert_eq!(f.rows.len(), 1);
+    }
+
+    #[test]
     fn rows_are_bounded_and_likes_merge() {
         let mut f = Feed::default();
         for i in 0..1000 {
-            f.apply(LiveEvent::Chat { user: i.to_string(), text: "x".into() }, 0, false);
+            f.apply(LiveEvent::Chat { user: i.to_string().as_str().into(), text: "x".into() }, 0, false);
         }
         assert_eq!(f.rows.len(), MAX_ROWS);
         f.apply(LiveEvent::Like { user: "b".into(), count: 3, total: Some(10) }, 0, false);

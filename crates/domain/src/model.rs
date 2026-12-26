@@ -1,4 +1,5 @@
 //! Data proyek: adegan, sumber, audio, dan pengaturan. Semuanya bisa disimpan ke JSON.
+use crate::live::{Person, Record};
 use anyhow::Context;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -21,6 +22,12 @@ impl Orientation {
     }
     pub fn index(self) -> usize {
         self as usize
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Portrait => "Potret",
+            Self::Landscape => "Lanskap",
+        }
     }
     pub fn other(self) -> Self {
         match self {
@@ -663,7 +670,11 @@ impl Default for ChatLayout {
 pub struct ChatPrefs {
     pub user: String,
     pub source: FeedKind,
+    /// Kata dan penonton yang disembunyikan dari tampilan Zionly. Tidak berpengaruh di TikTok.
     pub blocked: Vec<String>,
+    pub hidden: Vec<Person>,
+    /// Yang dibisukan, diblokir, dan moderator di TikTok, sejauh yang diketahui Zionly.
+    pub records: Vec<Record>,
     pub show_follows: bool,
     pub show_shares: bool,
     pub show_joins: bool,
@@ -687,6 +698,8 @@ impl Default for ChatPrefs {
             user: String::new(),
             source: FeedKind::Page,
             blocked: vec![],
+            hidden: vec![],
+            records: vec![],
             show_follows: true,
             show_shares: true,
             show_joins: false,

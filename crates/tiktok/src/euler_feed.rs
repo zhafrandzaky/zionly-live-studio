@@ -1,13 +1,13 @@
 //! Penyedia Euler Stream: layanan pihak ketiga yang meneruskan kejadian LIVE lewat WebSocket.
 use crate::feed::{Provider, Sink};
-use crate::wire::{clean, control, gift, social};
+use crate::wire::{clean, control, gift, person, social};
 use anyhow::{Result, bail};
 use serde_json::Value;
 use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tungstenite::{Message, WebSocket, stream::MaybeTlsStream};
-use zionly_domain::live::LiveEvent;
+use zionly_domain::live::{LiveEvent, Person};
 
 const HOST: &str = "wss://ws.eulerstream.com";
 
@@ -87,12 +87,13 @@ fn small(v: &Value) -> u32 {
     u32::try_from(num(v)).unwrap_or(0)
 }
 
-fn name(u: &Value) -> Option<String> {
-    ["nickname", "uniqueId"].iter().filter_map(|k| u[k].as_str()).map(clean).find(|s| !s.is_empty())
+fn who(u: &Value) -> Option<Person> {
+    let text = |k: &str| u[k].as_str().map(clean).unwrap_or_default();
+    person(text("nickname"), text("uniqueId"))
 }
 
 fn decode_one(kind: &str, d: &Value) -> Option<LiveEvent> {
-    let user = name(&d["user"]);
+    let user = who(&d["user"]);
     Some(match kind {
         "WebcastChatMessage" => LiveEvent::Chat { user: user?, text: d["comment"].as_str().map(clean).filter(|t| !t.is_empty())? },
         "WebcastGiftMessage" => {

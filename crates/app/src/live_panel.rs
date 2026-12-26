@@ -3,7 +3,7 @@ use crate::app::App;
 use crate::chat_view::{self, Skin};
 use crate::dialogs::Dialog;
 use crate::icons::{self, Icon};
-use crate::theme;
+use crate::{moderation, theme};
 use eframe::egui::{self, RichText, TextEdit, Ui, ViewportBuilder, ViewportCommand, ViewportId};
 use zionly_domain::live::{Feed, FeedStatus, LiveEvent};
 use zionly_domain::model::*;
@@ -223,11 +223,20 @@ pub fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
                 p.settings.chat.floating = !p.settings.chat.floating;
             }
             icons::menu(ui, Icon::Sliders, "Pengaturan chat: isi yang tampil dan Coba alert", false, |ui| options(app, ui, p));
+            if icons::toggle(ui, Icon::Users, "Kelola penonton: dibisukan, diblokir, dan moderator", app.people.open).clicked() {
+                app.people.open = !app.people.open;
+            }
         });
     });
+    if !app.people.open {
+        moderation::card(app, ui, &p.settings.chat.user);
+    }
     let c = &p.settings.chat;
     let skin = Skin { size: c.font_size, big_gift: c.big_gift, see_through: None };
-    chat_view::tab(ui, &app.engine.feed.lock(), c, app.filter, skin);
+    let wish = chat_view::tab(ui, &app.engine.feed.lock(), c, app.filter, skin);
+    if let Some(w) = wish {
+        moderation::act(app, p, w);
+    }
 }
 
 const FLOAT_SIZE: egui::Vec2 = egui::vec2(320.0, 460.0);
@@ -240,7 +249,7 @@ pub fn floating(app: &mut App, ctx: &egui::Context, p: &mut Project) {
         app.float_at = ctx.input(|i| i.viewport().outer_rect).map(|r| r.right_top() + egui::vec2(-FLOAT_SIZE.x - 360.0, 130.0));
     }
     let start = app.float_at;
-    let mut closed_at = None;
+    let (mut closed_at, mut wish) = (None, None);
     let c = &mut p.settings.chat;
     let level = if c.float_on_top { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal };
     let mut builder = ViewportBuilder::default()
@@ -296,8 +305,9 @@ pub fn floating(app: &mut App, ctx: &egui::Context, p: &mut Project) {
             if drag.drag_started() {
                 ctx.send_viewport_cmd(ViewportCommand::StartDrag);
             }
+            moderation::card(app, ui, &c.user);
             let mut layout = c.float_layout.clone();
-            chat_view::arranged(ui, &f, c, &mut layout, skin);
+            wish = chat_view::arranged(ui, &f, c, &mut layout, skin);
             c.float_layout = layout;
         });
         if ctx.input(|i| i.viewport().close_requested()) {
@@ -308,4 +318,7 @@ pub fn floating(app: &mut App, ctx: &egui::Context, p: &mut Project) {
         }
     });
     app.float_at = closed_at.or(app.float_at);
+    if let Some(w) = wish {
+        moderation::act(app, p, w);
+    }
 }

@@ -1,0 +1,95 @@
+<!doctype html>
+<!-- Tiruan halaman LIVE untuk uji otomatis: dua penonton bernama sama, menu yang muncul di tempat lain, dan daftar di pengaturan. -->
+<meta charset="utf-8">
+<style>
+  #chat { height: 160px; width: 300px; overflow-y: auto }
+  .daftar { height: 90px; overflow-y: auto }
+  .baris { height: 34px }
+</style>
+<button aria-label="Settings" onclick="settings()"><svg width="20" height="20"></svg></button>
+<div id="chat"></div>
+<div id="lapisan"></div>
+<script>
+  // Gaya "tanya": lamanya ditanyakan saat membisukan. Gaya "atur": lamanya ada di pengaturan.
+  const style = location.search.includes("atur") ? "atur" : "tanya";
+  const state = { Muted: new Map(), Moderators: new Map(), length: "5 minutes" };
+  for (let i = 0; i < 12; i++) state.Moderators.set("mod" + i, "Moderator " + i);
+  const names = { "rani.id": "Rani", rani_lain: "Rani", budi: "Budi" };
+  const report = (s) => fetch("/hasil?" + encodeURIComponent(s));
+  const layer = document.getElementById("lapisan");
+  const el = (html, act) => {
+    const e = document.createElement("div");
+    e.innerHTML = html;
+    if (act) e.firstElementChild.addEventListener("click", act);
+    return e.firstElementChild;
+  };
+  const show = (...items) => {
+    const box = el('<div role="dialog"></div>');
+    box.append(...items);
+    layer.replaceChildren(box);
+  };
+  const close = () => layer.replaceChildren();
+  addEventListener("keydown", (e) => e.key === "Escape" && close());
+
+  const say = (who, text) => {
+    const row = el(`<div class="pesan"><span class="nama">${names[who]}</span> <span>${text}</span></div>`);
+    row.firstElementChild.addEventListener("click", () => card(who));
+    chat.append(row);
+    chat.scrollTop = 1e6;
+  };
+  const card = (who) => show(el(`<h3>${names[who]}</h3>`), el(location.search.includes("samar") ? "<i></i>" : `<a href="/@${who}">@${who}</a>`), el("<button>...</button>", () => menu(who)));
+  const menu = (who) => {
+    const has = (list) => state[list].has(who);
+    setTimeout(() => {
+      const item = (label, act) => el(`<div role="menuitem">${label}</div>`, act);
+      show(
+        has("Muted") ? item("Unmute", () => {}) : item("Mute", () => mute(who)),
+        item("Block", () => report("blokir dari chat " + who)),
+        has("Moderators") ? item("Remove as moderator", () => {}) : item("Add as a moderator", () => promote(who)),
+      );
+    }, 150);
+  };
+  const muted = (who, length) => {
+    state.Muted.set(who, names[who]);
+    report(`bisu ${who} ${length}`);
+    close();
+  };
+  const mute = (who) => {
+    if (style === "atur") return muted(who, state.length);
+    const options = ["5 seconds", "5 minutes", "Duration of the LIVE"].map((l) => el(`<label><input type="radio">${l}</label>`));
+    options.forEach((o) => o.firstElementChild.addEventListener("change", () => muted(who, o.innerText)));
+    show(...options);
+  };
+  const promote = (who) =>
+    show(
+      el("<p>Add as a moderator?</p>"),
+      el("<button>Confirm</button>", () => {
+        state.Moderators.set(who, names[who]);
+        report("moderator " + who);
+        close();
+      }),
+    );
+  const settings = () => show(el("<button>Moderation settings</button>", moderation));
+  const moderation = () => {
+    const items = [el("<button>Moderators</button>", () => list("Moderators", "Remove"))];
+    items.push(el("<button>Muted accounts</button>", () => list("Muted", "Unmute")));
+    if (style === "atur") items.push(el("<button>Mute duration</button>", lengths));
+    show(...items);
+  };
+  const lengths = () =>
+    show(...["30 seconds", "1 hour"].map((l) => el(`<div role="option">${l}</div>`, () => { state.length = l; close(); })));
+  const list = (kind, label) => {
+    const box = el('<div class="daftar"></div>');
+    for (const [who, name] of state[kind]) {
+      const row = el(`<div class="baris"><b>${name}</b><br><span>@${who}</span></div>`);
+      row.append(el(`<button>${label}</button>`, () => { state[kind].delete(who); report(`batal ${kind} ${who}`); row.remove(); }));
+      box.append(row);
+    }
+    show(box);
+  };
+  for (let i = 0; i < 8; i++) say("budi", "halo " + i);
+  say("rani.id", "halo semua");
+  say("rani_lain", "@rani.id kita senama");
+  // Tulisan penonton yang mirip jawaban TikTok tidak boleh dianggap hasil.
+  setInterval(() => say("budi", "Rani muted, live 5 minutes"), 400);
+</script>

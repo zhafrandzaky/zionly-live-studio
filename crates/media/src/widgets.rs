@@ -97,7 +97,7 @@ impl TextRenderer {
             None => icon.draw(&mut c, 52.0, 48.0, color),
         }
         let room = size.0 - 200;
-        let who = self.fit(&sender(user, row.test), &flat(st, 54.0, st.color, true), room);
+        let who = self.fit(&sender(&user.name, row.test), &flat(st, 54.0, st.color, true), room);
         let what = self.fit(&line, &flat(st, 38.0, MUTED, false), room);
         c.put(&who, 176, 30, room);
         c.put(&what, 176, 108, room);
@@ -134,7 +134,7 @@ impl TextRenderer {
             let ts = st.size.clamp(18.0, 44.0);
             let side = (ts * 1.9) as usize;
             let left = if icon.is_some() { side + 26 } else { 16 };
-            let who = self.layout(&sender(user, r.test), &flat(st, ts * 0.8, color, true), None);
+            let who = self.layout(&sender(&user.name, r.test), &flat(st, ts * 0.8, color, true), None);
             let body = self.layout(&short(&text, 160), &flat(st, ts, st.color, st.bold), Some(size.0.saturating_sub(left + 40) as f32));
             let h = who.h + body.h + 16;
             if h + 10 > bottom {
@@ -294,7 +294,7 @@ mod tests {
         let (mut t, st) = (TextRenderer::default(), TextStyle::default());
         let long = "panjang sekali ".repeat(40);
         let e = LiveEvent::Gift {
-            user: long.clone(),
+            user: long.as_str().into(),
             name: long.clone(),
             count: u32::MAX,
             diamonds_each: 1,
@@ -303,7 +303,7 @@ mod tests {
         };
         assert_eq!((sender("Budi", true), sender("Budi", false)), ("Budi (uji)".into(), "Budi".into()));
         let row = |event| Row { seq: 1, at_ms: 0, event, test: false };
-        let rows = [row(LiveEvent::Chat { user: long.clone(), text: long.clone() }), row(e.clone())];
+        let rows = [row(LiveEvent::Chat { user: long.as_str().into(), text: long.clone() }), row(e.clone())];
         t.goal((900, 168), &long, u64::MAX, 0, [255; 4], &st);
         assert_eq!(t.alert((900, 200), &row(e), [255; 4], &st, Some(&Frame::solid(3, 900, [9; 4]))).w, 900);
         t.chat_box((760, 1200), rows.iter(), [255; 4], &st, |_| Some(Arc::new(Frame::solid(192, 192, [9; 4]))));

@@ -4,7 +4,7 @@ use crate::dialogs::Dialog;
 use crate::hotkeys::{Action, Hotkeys, Trick};
 use crate::icons::{self, Icon};
 use crate::system::Usage;
-use crate::{dialogs, live_panel, mixer, phones, preview, props, sidebar, theme};
+use crate::{dialogs, live_panel, mixer, moderation, phones, preview, props, sidebar, theme};
 use eframe::egui::{self, Align, Color32, Key, Layout, Modifiers, Panel, RichText, Ui};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -16,7 +16,7 @@ use zionly_media::effects::Effect;
 use zionly_media::engine::Engine;
 use zionly_media::output::State;
 use zionly_media::{ffmpeg, phone, platform};
-use zionly_tiktok::credentials::Session;
+use zionly_tiktok::credentials::{Credentials, Session};
 use zionly_tiktok::feed::Handle;
 
 /// Daftar perangkat, dibaca di latar karena bisa makan waktu.
@@ -45,6 +45,8 @@ pub struct App {
     pub cast: Broadcast,
     pub feed: Option<Handle>,
     pub login: Option<Session>,
+    pub errand: Option<moderation::Errand>,
+    pub people: moderation::People,
     pub devices: Arc<parking_lot::Mutex<Devices>>,
     /// Ponsel Android yang siap, atau alasan tidak ada yang bisa dipakai. `None` sampai dibutuhkan,
     /// karena mencarinya menyalakan layanan `adb` di latar.
@@ -55,6 +57,8 @@ pub struct App {
     /// Stream key hanya ada di memori dan tidak pernah disimpan.
     pub key: String,
     pub second: (String, String),
+    /// Alamat dari TikTok yang sudah disalin ke isian, beserta susunan kanvas saat itu.
+    pub taken: Option<(Credentials, bool, Orientation)>,
     pub api_key: String,
     pub ffmpeg: Arc<parking_lot::Mutex<Option<Option<String>>>>,
     pub preview: preview::View,
@@ -151,7 +155,6 @@ impl App {
             }
         });
         let engine = Engine::start(project.clone());
-        engine.feed.lock().blocked.clone_from(&project.settings.chat.blocked);
         let mut app = Self {
             engine,
             path,
@@ -163,6 +166,8 @@ impl App {
             cast: Broadcast::default(),
             feed: None,
             login: None,
+            errand: None,
+            people: Default::default(),
             devices: Arc::default(),
             clipboard: None,
             phones: Default::default(),
@@ -170,6 +175,7 @@ impl App {
             wireless: Default::default(),
             key: String::new(),
             second: Default::default(),
+            taken: None,
             api_key: dialogs::load_api_key(),
             ffmpeg: found,
             preview: Default::default(),
@@ -471,16 +477,18 @@ impl App {
             ui.label(small(format!("Gambar {render:.0} ms"), theme::LIVE))
                 .on_hover_text("Penggabungan gambar lebih lambat dari frame rate. Turunkan resolusi atau kurangi sumber.");
         }
-        for s in self.cast.stats().iter().filter(|_| self.cast.on_air()) {
+        let stats = self.cast.stats();
+        for (i, s) in stats.iter().enumerate().filter(|_| self.cast.on_air()) {
+            let side = [p.orientation, p.orientation.other()][i.min(1)].name();
             let (text, c) = match &s.state {
-                State::Connecting => ("Menyambung".into(), theme::ACCENT),
+                State::Connecting => ("Menyambung".to_owned(), theme::ACCENT),
                 State::Running => (format!("{:.0} kbps · {} frame hilang", s.kbps, s.dropped), theme::OK),
                 State::Reconnecting { attempt, .. } => (format!("Menyambung ulang, percobaan {attempt}"), theme::ACCENT),
                 State::Finishing => ("Mengakhiri".into(), theme::MUTED),
                 State::Ended => ("Selesai".into(), theme::MUTED),
                 State::Failed(_) => ("Terputus".into(), theme::LIVE),
             };
-            let r = ui.label(small(text, c));
+            let r = ui.label(small(if stats.len() > 1 { format!("{side}: {text}") } else { text }, c));
             if let State::Reconnecting { reason, .. } | State::Failed(reason) = &s.state {
                 r.on_hover_text(reason);
             }
@@ -597,6 +605,7 @@ impl App {
             }
         }
         let p = self.engine.project.lock().clone();
+        self.engine.feed.lock().hide(&p.settings.chat.blocked, &p.settings.chat.hidden);
         if !ctx.input(|i| i.pointer.any_down()) && !ctx.egui_wants_keyboard_input() {
             self.history.record(&p);
         }
@@ -707,6 +716,11 @@ impl eframe::App for App {
         if self.props {
             props::window(self, &ctx, &mut p);
         }
+        let connected = self.engine.feed.lock().status == FeedStatus::Connected;
+        moderation::tick(self, &mut p, connected);
+        if self.people.open {
+            moderation::window(self, &ctx, &mut p);
+        }
         if p.settings.chat.floating {
             live_panel::floating(self, &ctx, &mut p);
         }
@@ -720,7 +734,6 @@ impl eframe::App for App {
 
         // Pratinjau mengikuti laju kanvas; saat jendela tidak terlihat, cukup sesekali.
         let hidden = ctx.input(|i| i.viewport().minimized == Some(true));
-        let connected = self.engine.feed.lock().status == FeedStatus::Connected;
         let ms = match (hidden, self.preview.moving() || connected) {
             (true, _) => 500,
             (false, true) => 33,

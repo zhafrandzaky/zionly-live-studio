@@ -1,6 +1,6 @@
 ---
 name: sambungan-tiktok
-description: Pakai saat mengubah chat LIVE, gift, angka penonton, pengambilan stream key, atau judul dan topik LIVE TikTok.
+description: Pakai saat mengubah chat LIVE, gift, angka penonton, pengambilan stream key, judul dan topik LIVE, atau bisukan, blokir, dan moderator.
 ---
 
 # Sambungan TikTok
@@ -25,6 +25,17 @@ Baca `docs/tiktok.md` dulu. Semua kodenya tinggal di `crates/tiktok` dan hanya m
 ## Judul dan topik
 
 `live_form.js` berjalan di halaman TikTok yang terlihat dan hanya mengisi yang diminta pengguna. Jangan menambah daftar topik tetap, jangan menekan tombol mulai LIVE, dan laporkan "terisi" hanya setelah nilainya dibaca ulang. Halaman tiruannya ada di `crates/tiktok/tests/formulir-live.html`.
+
+## Bisukan, blokir, dan moderator
+
+`moderation.js` menekan tombol di halaman resmi, satu tindakan untuk satu klik pengguna. Saat mengubahnya:
+
+- Jangan menekan apa pun sebelum nama akun di kartu itu cocok. Nama tampilan bisa kembar.
+- Jangan menganggap tulisan di daftar komentar sebagai jawaban TikTok.
+- Laporkan berhasil hanya bila halamannya memperlihatkan hasilnya.
+- Jangan menambah tindakan massal, tindakan otomatis, atau daftar lama bisu buatan sendiri.
+
+Halaman tiruannya ada di `crates/tiktok/tests/halaman-moderasi.html`. Profil login hanya bisa dipakai satu peramban, jadi semuanya lewat `credentials::Session`.
 
 ## Aturan gift
 
