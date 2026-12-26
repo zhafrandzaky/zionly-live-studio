@@ -97,10 +97,16 @@ pub fn stay_open_menu(ui: &mut egui::Ui, label: &str, body: impl FnOnce(&mut egu
     MenuButton::new(label).config(config).ui(ui, body);
 }
 
-/// Menu yang terbuka lewat klik kiri maupun kanan, di tempat kursor. Tertutup setelah salah satu isinya dipilih.
+/// Menu yang terbuka lewat klik kiri maupun kanan, di tempat kursor. Tetap terbuka sampai diklik di luar,
+/// jadi isinya yang memanggil `ui.close()`.
 pub fn click_menu(resp: &egui::Response, body: impl FnOnce(&mut egui::Ui)) {
     let open = (resp.clicked() || resp.secondary_clicked()).then_some(egui::SetOpenCommand::Bool(true));
-    egui::Popup::context_menu(resp).open_memory(open).show(body);
+    egui::Popup::context_menu(resp)
+        .open_memory(open)
+        .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
+        // Saat isinya memanjang, menu cukup bergeser secukupnya, bukan berpindah ke sisi lain kursor.
+        .align_alternatives(&[])
+        .show(body);
 }
 
 /// Menu klik kanan yang tetap terbuka saat isinya diklik, supaya nama di dalamnya bisa diketik.

@@ -3,7 +3,8 @@ use crate::app::App;
 use crate::chat_view::{self, Skin};
 use crate::dialogs::Dialog;
 use crate::icons::{self, Icon};
-use crate::{moderation, theme};
+use crate::moderation::{self, Now};
+use crate::theme;
 use eframe::egui::{self, RichText, TextEdit, Ui, ViewportBuilder, ViewportCommand, ViewportId};
 use zionly_domain::live::{Feed, FeedStatus, LiveEvent};
 use zionly_domain::model::*;
@@ -215,6 +216,8 @@ pub fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
     totals(ui, &app.engine.feed.lock());
     ui.separator();
     ui.horizontal(|ui| {
+        // Cukup rapat untuk empat ikon pada panel tersempit.
+        ui.spacing_mut().item_spacing.x = 3.0;
         for (f, name) in [(None, "Semua"), (Some(Lane::Chat), "Chat"), (Some(Lane::Gifts), "Gift")] {
             ui.selectable_value(&mut app.filter, f, name);
         }
@@ -226,14 +229,12 @@ pub fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
             if icons::toggle(ui, Icon::Users, "Kelola penonton: dibisukan, diblokir, dan moderator", app.people.open).clicked() {
                 app.people.open = !app.people.open;
             }
+            moderation::badge(app, ui, &p.settings.chat.user);
         });
     });
-    if !app.people.open {
-        moderation::card(app, ui, &p.settings.chat.user);
-    }
     let c = &p.settings.chat;
     let skin = Skin { size: c.font_size, big_gift: c.big_gift, see_through: None };
-    let wish = chat_view::tab(ui, &app.engine.feed.lock(), c, app.filter, skin);
+    let wish = chat_view::tab(ui, &app.engine.feed.lock(), c, app.filter, skin, &Now::of(app, &c.records));
     if let Some(w) = wish {
         moderation::act(app, p, w);
     }
@@ -273,10 +274,6 @@ pub fn floating(app: &mut App, ctx: &egui::Context, p: &mut Project) {
             let skin = Skin { size: c.font_size, big_gift: c.big_gift, see_through: Some(c.float_opacity) };
             let bar = egui::Frame::new().fill(skin.backing()).corner_radius(6).inner_margin(2).show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    icons::label(ui, Icon::Users, 15.0, theme::MUTED);
-                    ui.label(RichText::new(group(f.totals.viewers as u64)).font(theme::bold(13.0)));
-                    icons::label(ui, Icon::Coin, 15.0, theme::MUTED);
-                    ui.label(RichText::new(group(f.totals.diamonds)).font(theme::bold(13.0)));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if icons::button(ui, Icon::Close, "Kembalikan ke jendela utama").clicked() {
                             c.floating = false;
@@ -293,21 +290,33 @@ pub fn floating(app: &mut App, ctx: &egui::Context, p: &mut Project) {
                             ui.checkbox(&mut c.float_click_through, "Klik tembus ke game")
                                 .on_hover_text("Matikan lagi dari Pengaturan di jendela utama");
                         });
-                    });
+                        moderation::badge(app, ui, &c.user);
+                        let grip = ui.available_rect_before_wrap();
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| match app.people.notice() {
+                            // Kabar singkat menggantikan angka sebentar, supaya chat tidak tergeser.
+                            Some((text, color)) => {
+                                ui.add(egui::Label::new(RichText::new(text).font(theme::bold(13.0)).color(color)).truncate());
+                            }
+                            None => {
+                                for (icon, n) in [(Icon::Users, f.totals.viewers as u64), (Icon::Coin, f.totals.diamonds)] {
+                                    icons::label(ui, icon, 15.0, theme::MUTED);
+                                    ui.label(RichText::new(group(n)).font(theme::bold(13.0)));
+                                }
+                            }
+                        });
+                        grip
+                    })
+                    .inner
                 })
+                .inner
             });
             // Bilah atas menjadi pegangan untuk memindah jendela.
-            let drag = ui.interact(
-                bar.response.rect.with_max_x(bar.response.rect.right() - 90.0),
-                ui.scope_id().with("geser"),
-                egui::Sense::drag(),
-            );
+            let drag = ui.interact(bar.response.rect.with_max_x(bar.inner.right()), ui.scope_id().with("geser"), egui::Sense::drag());
             if drag.drag_started() {
                 ctx.send_viewport_cmd(ViewportCommand::StartDrag);
             }
-            moderation::card(app, ui, &c.user);
             let mut layout = c.float_layout.clone();
-            wish = chat_view::arranged(ui, &f, c, &mut layout, skin);
+            wish = chat_view::arranged(ui, &f, c, &mut layout, skin, &Now::of(app, &c.records));
             c.float_layout = layout;
         });
         if ctx.input(|i| i.viewport().close_requested()) {

@@ -1,11 +1,11 @@
 //! Isi chat: baris ringkas, kartu gift, dan pembagian kolom. Dipakai panel LIVE dan jendela mengambang.
 use crate::icons::{self, Icon};
-use crate::moderation::{self, Wish};
+use crate::moderation::{self, Now, Wish};
 use crate::theme;
 use eframe::egui::text::{LayoutJob, TextFormat};
 use eframe::egui::{self, Align2, Color32, FontId, Galley, Pos2, Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind, Ui, Vec2};
 use std::sync::Arc;
-use zionly_domain::live::{Feed, LiveEvent, Record, Row};
+use zionly_domain::live::{Feed, LiveEvent, Row};
 use zionly_domain::model::*;
 use zionly_media::widgets::group;
 
@@ -97,7 +97,7 @@ fn collect<'a>(feed: &'a Feed, c: &ChatPrefs, wanted: impl Fn(Lane) -> bool) -> 
 }
 
 /// Satu daftar yang selalu menempel ke kejadian terbaru.
-fn list(ui: &mut Ui, id: &str, rows: &[(&Row, u32)], skin: Skin, gifts: Gifts, empty: &str, known: &[Record]) -> Option<Wish> {
+fn list(ui: &mut Ui, id: &str, rows: &[(&Row, u32)], skin: Skin, gifts: Gifts, empty: &str, now: &Now) -> Option<Wish> {
     // Gagang gulir hanya muncul saat dipakai, supaya tidak menutupi nilai koin.
     let scroll = &mut ui.spacing_mut().scroll;
     scroll.dormant_handle_opacity = 0.0;
@@ -111,13 +111,13 @@ fn list(ui: &mut Ui, id: &str, rows: &[(&Row, u32)], skin: Skin, gifts: Gifts, e
             if rows.is_empty() {
                 ui.label(RichText::new(empty).size(skin.size - 1.0).color(theme::MUTED));
             }
-            rows.iter().fold(None, |wish, (r, count)| row(ui, r, *count, skin, gifts, known).or(wish))
+            rows.iter().fold(None, |wish, (r, count)| row(ui, r, *count, skin, gifts, now).or(wish))
         })
         .inner
 }
 
 /// Isi panel LIVE: semua kejadian, atau satu jenis saja. Tab Gift selalu memakai kartu.
-pub fn tab(ui: &mut Ui, feed: &Feed, c: &ChatPrefs, only: Option<Lane>, skin: Skin) -> Option<Wish> {
+pub fn tab(ui: &mut Ui, feed: &Feed, c: &ChatPrefs, only: Option<Lane>, skin: Skin, now: &Now) -> Option<Wish> {
     let empty = only.map_or("Chat akan muncul di sini setelah tersambung.", Lane::empty);
     list(
         ui,
@@ -126,12 +126,12 @@ pub fn tab(ui: &mut Ui, feed: &Feed, c: &ChatPrefs, only: Option<Lane>, skin: Sk
         skin,
         if only.is_some() { Gifts::Cards } else { Gifts::Mixed },
         empty,
-        &c.records,
+        now,
     )
 }
 
 /// Isi jendela mengambang, mengikuti susunan pilihan pengguna.
-pub fn arranged(ui: &mut Ui, feed: &Feed, c: &ChatPrefs, layout: &mut ChatLayout, skin: Skin) -> Option<Wish> {
+pub fn arranged(ui: &mut Ui, feed: &Feed, c: &ChatPrefs, layout: &mut ChatLayout, skin: Skin, now: &Now) -> Option<Wish> {
     let shown: Vec<usize> = (0..layout.slots.len()).filter(|i| layout.slots[*i].on).collect();
     if shown.is_empty() {
         ui.label(RichText::new("Semua bagian disembunyikan. Nyalakan lagi lewat Atur.").color(theme::MUTED));
@@ -139,7 +139,7 @@ pub fn arranged(ui: &mut Ui, feed: &Feed, c: &ChatPrefs, layout: &mut ChatLayout
     }
     if layout.arrange == Arrange::Merged {
         let on = |l| layout.slots.iter().any(|s| s.on && s.lane == l);
-        return list(ui, "gabung", &collect(feed, c, on), skin, Gifts::Mixed, Lane::Chat.empty(), &c.records);
+        return list(ui, "gabung", &collect(feed, c, on), skin, Gifts::Mixed, Lane::Chat.empty(), now);
     }
 
     const GAP: f32 = 9.0;
@@ -167,7 +167,7 @@ pub fn arranged(ui: &mut Ui, feed: &Feed, c: &ChatPrefs, layout: &mut ChatLayout
             let plate = Rect::from_min_size(r.min, title.size() + egui::vec2(12.0, 2.0));
             ui.painter().rect_filled(plate, 5.0, skin.backing());
             skin.text(ui, r.min + egui::vec2(if skin.see_through.is_some() { 6.0 } else { 0.0 }, 1.0), &title);
-            wish = list(ui, "kolom", &collect(feed, c, |l| l == lane), skin, Gifts::Lane, lane.empty(), &c.records).or(wish.take());
+            wish = list(ui, "kolom", &collect(feed, c, |l| l == lane), skin, Gifts::Lane, lane.empty(), now).or(wish.take());
         });
         at += len;
         let Some(&next) = shown.get(n + 1) else { break };
@@ -248,7 +248,7 @@ pub fn content_options(ui: &mut Ui, c: &mut ChatPrefs) {
     ui.add(egui::Slider::new(&mut c.font_size, 11.0..=24.0).max_decimals(0).text("Ukuran teks"));
 }
 
-fn row(ui: &mut Ui, r: &Row, count: u32, skin: Skin, gifts: Gifts, known: &[Record]) -> Option<Wish> {
+fn row(ui: &mut Ui, r: &Row, count: u32, skin: Skin, gifts: Gifts, now: &Now) -> Option<Wish> {
     let mut job = LayoutJob::default();
     // Jarak antar kata memakai spasi sungguhan, karena hanya di sana baris boleh dipotong.
     let mut put = |text: &str, font: FontId, color: Color32| {
@@ -298,7 +298,7 @@ fn row(ui: &mut Ui, r: &Row, count: u32, skin: Skin, gifts: Gifts, known: &[Reco
     let line = job.text.replace('\n', " ");
     let resp = draw(ui, &lead, job, coins, shape, skin, r.seq);
     let mut wish = None;
-    theme::click_menu(&resp, |ui| wish = moderation::menu(ui, user, &line, known));
+    theme::click_menu(&resp, |ui| wish = moderation::menu(ui, user, &line, now));
     wish
 }
 

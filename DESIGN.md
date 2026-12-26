@@ -55,6 +55,7 @@ Gambar gift memakai kisi 64 dan menggambarkan arti namanya: Rose adalah mawar. B
 - Batasan disebut di tempatnya, misalnya bahwa sambungan chat tidak resmi.
 - Baris chat ringkas dan sejajar: kolom ikon di kiri, teks di tengah, koin di kanan. Kartu hanya untuk gift besar.
 - Di jendela mengambang, setiap baris punya alas gelap paling sedikit 72%, supaya terbaca di atas gambar apa pun.
+- Menu komentar membuka pilihan lanjutannya di bawah tombolnya sendiri. Setelah dipilih, keadaannya tampil sebagai ikon kecil di atas chat, jadi komentar tidak pernah tergeser.
 - Pengaturan diletakkan di sebelah hal yang diaturnya: sambungan di sebelah Sambungkan, isi chat di baris tab, dan pengaturan sumber lewat tombol di barisnya. Memilih sumber tidak pernah menutupi chat.
 
 ## Gerak

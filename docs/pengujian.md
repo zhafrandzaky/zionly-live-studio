@@ -37,7 +37,7 @@ Tutup dan buka lagi Terminal, lalu buka `zionly-live-studio.exe`.
 12. **iPhone**, bila ada. Pasang UxPlay, tambahkan sumber iPhone, lalu di iPhone buka Pusat Kontrol, Pencerminan Layar, dan pilih nama yang tertulis di Pengaturan sumber. Putar iPhone ke samping: gambarnya harus ikut berputar.
 13. **Kamera virtual**, bila perlu. Nyalakan lewat ikon kamera di atas pratinjau, lalu pilih kameranya di aplikasi lain.
 14. **LIVE.** Bila akun punya akses, tekan Mulai LIVE, isi judul, lalu tekan Buka TikTok. Periksa apakah judul terisi dan daftar topik muncul, lalu mulai LIVE dan sambungkan chat. Ini bagian yang paling perlu dicoba, karena belum pernah diuji dengan TikTok sungguhan.
-15. **Atur penonton.** Selama LIVE dan chat tersambung, minta teman berkomentar dari akun lain. Klik komentarnya, pilih Bisukan, login sekali, lalu pilih lamanya. Periksa di ponsel teman itu bahwa ia tidak bisa berkomentar, lalu batalkan lewat ikon Kelola penonton. Ulangi untuk Jadikan moderator dan Blokir.
+15. **Atur penonton.** Selama LIVE dan chat tersambung, minta teman berkomentar dari akun lain. Klik komentarnya, pilih Bisukan, login sekali, lalu pilih lamanya di dropdown yang terbuka di menu itu. Pastikan komentar tidak tergeser. Periksa di ponsel teman itu bahwa ia tidak bisa berkomentar, lalu batalkan lewat ikon Kelola penonton. Ulangi untuk Jadikan moderator dan Blokir.
 
 ## Sudah diuji di mana
 
