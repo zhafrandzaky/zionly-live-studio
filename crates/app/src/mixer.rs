@@ -6,7 +6,7 @@ use crate::{templates, theme};
 use eframe::egui::{self, ComboBox, Rect, RichText, ScrollArea, Sense, Slider, Ui, Vec2};
 use std::sync::atomic::Ordering;
 use zionly_domain::model::*;
-use zionly_media::audio::{EFFECTS, from_db, to_db};
+use zionly_media::audio::{EFFECTS, to_db};
 
 fn meter(ui: &mut Ui, level: f32, w: f32) {
     let (r, _) = ui.allocate_exact_size(Vec2::new(w, 6.0), Sense::hover());
@@ -24,15 +24,35 @@ fn meter(ui: &mut Ui, level: f32, w: f32) {
     }
 }
 
-fn volume(ui: &mut Ui, v: &mut f32) {
-    let mut db = to_db(*v);
-    let text = |d: f64, _: std::ops::RangeInclusive<usize>| if d <= -59.9 { "mati".into() } else { format!("{d:.0} dB") };
-    ui.spacing_mut().slider_width = 78.0;
-    if ui.add(Slider::new(&mut db, -60.0..=12.0).custom_formatter(text)).changed() {
-        *v = from_db(db);
-    }
+/// Persen mengikuti pendengaran seperti pengatur volume sistem: 100% suara asli, 200% sekitar dua kali lebih keras dari itu.
+fn percent(gain: f32) -> f32 {
+    gain.max(0.0).cbrt() * 100.0
 }
 
+fn gain(percent: f32) -> f32 {
+    // Mudah kembali ke suara asli tanpa menggeser terlalu teliti.
+    let p = if (percent - 100.0).abs() < 2.0 { 100.0 } else { percent };
+    (p / 100.0).powi(3)
+}
+
+/// Penggeser volume yang sama di seluruh aplikasi.
+pub fn volume(ui: &mut Ui, v: &mut f32, tip: &str) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        ui.spacing_mut().slider_width = 56.0;
+        icons::label(ui, Icon::Speaker, 15.0, theme::MUTED);
+        let mut p = percent(*v).min(200.0);
+        let text = |p: f64, _: std::ops::RangeInclusive<usize>| if p < 0.5 { "mati".into() } else { format!("{p:.0}%") };
+        let r = ui.add(Slider::new(&mut p, 0.0..=200.0).custom_formatter(text));
+        if r.changed() {
+            *v = gain(p);
+        }
+        r.on_hover_text(format!("{tip}\n100% suara asli, 200% paling keras"));
+    });
+}
+
+const REPLACED: &str = "Perangkat pilihan Anda sedang tidak terpasang, jadi memakai penggantinya. Kembali sendiri saat tersambung lagi.";
+const VIEWERS: &str = "Volume ke penonton";
 const STRIP: f32 = 142.0;
 
 fn strip(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
@@ -45,6 +65,10 @@ fn strip(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
 
 fn title(ui: &mut Ui, icon: Icon, name: &str) {
     icons::label(ui, icon, 17.0, theme::MUTED);
+    channel_name(ui, name);
+}
+
+fn channel_name(ui: &mut Ui, name: &str) {
     ui.add(egui::Label::new(RichText::new(name).font(theme::bold(13.0))).truncate());
 }
 
@@ -73,14 +97,20 @@ fn trouble(ui: &mut Ui, text: &str, why: &str) {
 /// Pilihan speaker atau headphone untuk mendengarkan. Daftarnya mengikuti perangkat yang sedang terpasang.
 pub fn headphones(app: &mut App, ui: &mut Ui, chosen: &mut String, width: f32) {
     const DEFAULT: &str = "Bawaan sistem";
-    let list = app.devices.lock().outputs.clone();
-    let name = match list.iter().find(|c| c.id == *chosen) {
-        _ if chosen.is_empty() => DEFAULT,
-        Some(c) => &c.name,
-        None => "Tidak terpasang",
-    };
     let failed = app.engine.mixer.headphones_failed.load(Ordering::Relaxed);
-    let text = RichText::new(name).color(if failed || name == "Tidak terpasang" { theme::LIVE } else { theme::TEXT });
+    let replaced = app.engine.mixer.headphones_replaced.load(Ordering::Relaxed);
+    let list = app.devices.lock().outputs.clone();
+    let (name, color) = match list.iter().find(|c| c.id == *chosen) {
+        _ if replaced => ("Pengganti sementara", theme::ACCENT),
+        _ if chosen.is_empty() => (DEFAULT, theme::TEXT),
+        Some(c) => (c.name.as_str(), theme::TEXT),
+        None => {
+            // Mungkin baru dicolok, jadi daftarnya perlu dibaca ulang.
+            app.find_audio(ui.ctx());
+            ("Tidak terpasang", theme::LIVE)
+        }
+    };
+    let text = RichText::new(name).color(if failed { theme::LIVE } else { color });
     let r = ComboBox::from_id_salt("dengarkan-di").selected_text(text).width(width).height(300.0).truncate().show_ui(ui, |ui| {
         ui.selectable_value(chosen, String::new(), DEFAULT);
         for c in &list {
@@ -92,17 +122,69 @@ pub fn headphones(app: &mut App, ui: &mut Ui, chosen: &mut String, width: f32) {
     }
     r.response.on_hover_text(if failed {
         "Perangkat ini tidak bisa dibuka. Periksa sambungannya atau pilih yang lain."
+    } else if replaced {
+        "Perangkat pilihan Anda sedang tidak terpasang, jadi suaranya keluar di perangkat bawaan sistem. Mikrofon dijeda dari sini supaya tidak mendengung. Semuanya kembali sendiri saat perangkatnya tersambung lagi."
     } else {
         "Speaker atau headphone untuk mendengarkan suara dari Zionly"
     });
 }
 
+/// Volume di telinga pengguna. Hanya berpengaruh ke siaran bila perangkatnya sendiri sedang ditangkap.
+pub fn listening_volume(app: &App, ui: &mut Ui, v: &mut f32) {
+    let captured = !app.engine.mixer.already_heard.lock().is_empty();
+    let tip = if captured {
+        "Volume yang Anda dengar. Penonton ikut mendengar perubahannya, karena kanal Suara komputer menangkap perangkat ini"
+    } else {
+        "Volume yang Anda dengar saja, suara ke penonton tetap"
+    };
+    volume(ui, v, tip);
+}
+
+/// Hasil akhir, dan Dengarkan di bila dipakai, tetap terlihat selama lebarnya cukup. Kanal lainnya bisa digeser.
 pub fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
+    let one = STRIP + 20.0 + ui.spacing().item_spacing.x;
+    let taken = if p.listening() { 2.0 * one } else { one };
+    let pinned = ui.available_width() > taken + 2.0 * one;
+    let width = ui.available_width() - if pinned { taken } else { 0.0 };
+    ui.allocate_ui(Vec2::new(width, ui.available_height()), |ui| channels(app, ui, p, pinned));
+    if pinned {
+        results(app, ui, p);
+    }
+}
+
+/// Hasil campuran dan yang didengar sendiri.
+fn results(app: &mut App, ui: &mut Ui, p: &mut Project) {
+    strip(ui, |ui| {
+        let m = *app.engine.mixer.master.lock();
+        ui.horizontal(|ui| {
+            title(ui, Icon::Live, "Hasil akhir");
+            if m <= 0.001 {
+                ui.label(RichText::new("hening").size(12.0).color(theme::MUTED));
+            }
+        });
+        meter(ui, m, STRIP);
+        volume(ui, &mut p.settings.master_volume, "Volume semua suara ke penonton dan rekaman");
+    });
+    if !p.listening() {
+        return;
+    }
+    strip(ui, |ui| {
+        ui.horizontal(|ui| title(ui, Icon::Headphones, "Dengarkan di"));
+        meter(ui, *app.engine.mixer.ears.lock(), STRIP);
+        listening_volume(app, ui, &mut p.settings.headphones_volume);
+        headphones(app, ui, &mut p.settings.headphones, STRIP);
+    });
+}
+
+fn channels(app: &mut App, ui: &mut Ui, p: &mut Project, pinned: bool) {
     let levels = app.engine.mixer.levels.lock().clone();
     let failed = app.engine.mixer.failed.lock().clone();
+    let replaced = app.engine.mixer.replaced.lock().clone();
     let already = app.engine.mixer.already_heard.lock().clone();
     let no_sound = app.engine.no_sound.lock().clone();
     let level = |id: Id| levels.get(&id).copied().unwrap_or(0.0);
+    // Roda tetikus biasa juga menggeser kanal ke samping.
+    ui.style_mut().always_scroll_the_only_direction = true;
     ScrollArea::horizontal().id_salt("mixer").auto_shrink([false, false]).show(ui, |ui| {
         ui.horizontal_top(|ui| {
             for a in &mut p.audio {
@@ -111,7 +193,12 @@ pub fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
                     let look = if mic { (Icon::Mic, Icon::MicOff) } else { SPEAKER };
                     ui.horizontal(|ui| {
                         ui.set_max_width(STRIP);
-                        title(ui, look.0, &a.name);
+                        if replaced.contains(&a.id) {
+                            icons::label(ui, look.0, 17.0, theme::ACCENT).on_hover_text(REPLACED);
+                            channel_name(ui, &a.name);
+                        } else {
+                            title(ui, look.0, &a.name);
+                        }
                     });
                     if failed.contains(&a.id) {
                         trouble(
@@ -122,7 +209,7 @@ pub fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
                     } else {
                         meter(ui, level(a.id), STRIP);
                     }
-                    volume(ui, &mut a.volume);
+                    volume(ui, &mut a.volume, VIEWERS);
                     ui.horizontal(|ui| {
                         switches(ui, look, &mut a.muted, &mut a.monitor, already.contains(&a.id));
                         if icons::button(ui, Icon::Sliders, "Pengaturan audio").clicked() {
@@ -143,7 +230,7 @@ pub fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
                     } else {
                         meter(ui, level(i.id), STRIP);
                     }
-                    volume(ui, &mut i.volume);
+                    volume(ui, &mut i.volume, VIEWERS);
                     let mut monitor = i.monitored();
                     ui.horizontal(|ui| switches(ui, SPEAKER, &mut i.muted, &mut monitor, false));
                     if monitor != i.monitored() {
@@ -157,7 +244,7 @@ pub fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
                 strip(ui, |ui| {
                     ui.horizontal(|ui| title(ui, Icon::Wave, "Efek dan gift"));
                     meter(ui, level(EFFECTS), STRIP);
-                    volume(ui, &mut s.effects_volume);
+                    volume(ui, &mut s.effects_volume, VIEWERS);
                     ui.horizontal(|ui| {
                         switches(ui, SPEAKER, &mut s.effects_muted, &mut s.hear_effects, false);
                         if effects && icons::button(ui, Icon::Stop, "Hentikan efek").clicked() {
@@ -166,17 +253,9 @@ pub fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
                     });
                 });
             }
-            strip(ui, |ui| {
-                let m = *app.engine.mixer.master.lock();
-                ui.horizontal(|ui| {
-                    title(ui, Icon::Live, "Hasil akhir");
-                    let text = if m > 0.001 { format!("{:.0} dB", to_db(m)) } else { "hening".into() };
-                    ui.label(RichText::new(text).size(12.0).color(theme::MUTED));
-                });
-                meter(ui, m, STRIP);
-                ui.label(RichText::new("Dengarkan di").size(12.0).color(theme::MUTED));
-                headphones(app, ui, &mut p.settings.headphones, STRIP);
-            });
+            if !pinned {
+                results(app, ui, p);
+            }
             if icons::button(ui, Icon::Plus, "Tambah kanal audio").clicked() {
                 let id = p.new_id();
                 let device = AudioDevice::Mic("default".into());
@@ -189,6 +268,8 @@ pub fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
                     mono: false,
                     denoise: false,
                     no_echo: false,
+                    near_only: false,
+                    near_limit: zionly_domain::model::near_limit(),
                     delay_ms: 0,
                     monitor: false,
                 });
@@ -196,4 +277,18 @@ pub fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
             }
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn volume_survives_the_slider() {
+        assert_eq!((gain(100.0), gain(0.0), gain(200.0)), (1.0, 0.0, 8.0));
+        assert_eq!(gain(101.0), 1.0);
+        for g in [0.1, 0.5, 1.0, 3.98] {
+            assert!((gain(percent(g)) - g).abs() < 0.001, "{g}");
+        }
+    }
 }

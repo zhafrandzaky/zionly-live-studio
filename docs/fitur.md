@@ -17,7 +17,7 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 | --- | --- | --- | --- |
 | Panduan awal: jenis LIVE, kamera, mikrofon, uji performa | Diuji | Uji performa mengukur encoder, bukan internet | [1], [3] |
 | Login TikTok di dalam aplikasi | Dibatasi TikTok | Login hanya di jendela TikTok, untuk mengambil key dan mengatur penonton | [1] |
-| Ambil stream key dari halaman TikTok | Belum diuji | Diuji dengan halaman tiruan, belum dengan akun nyata | [tiktok.md](tiktok.md) |
+| Ambil stream key dari halaman TikTok | Belum diuji | Membuka LIVE Producer. Diuji dengan halaman tiruan, belum dengan akun yang punya akses | [tiktok.md](tiktok.md) |
 | Isi server dan stream key sendiri | Diuji | Ke server RTMP lokal | [7] |
 | Judul dan topik LIVE | Belum diuji | Diisi di jendela Mulai LIVE, lalu diisikan ke halaman TikTok yang terbuka. Pilihan topik dibaca dari halaman itu. Lulus dengan halaman tiruan, belum dengan akun nyata. Bila halamannya tidak punya isian itu, Zionly mengatakannya | [1], [3], [tiktok.md](tiktok.md) |
 | Sampul LIVE | Dibatasi TikTok | Diisi di halaman TikTok | [1], [3] |
@@ -50,7 +50,7 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 | --- | --- | --- | --- |
 | Kamera dan capture card | Belum diuji | Tidak ada kamera di mesin uji | [1], [4] |
 | Layar di X11 | Diuji | | [1] |
-| Layar dan jendela di Wayland | Diuji | Dengan portal tiruan dan PipeWire asli. Dialog KDE dan GNOME belum dicoba | |
+| Layar dan jendela di Wayland | Diuji | Dengan portal tiruan dan PipeWire asli, lewat memori biasa dan memori GPU. Memori GPU baru dicoba dengan driver perangkat lunak, belum dengan kartu grafis sungguhan | |
 | Jendela di X11 | Diuji | | [1] |
 | Layar dan jendela di Windows | Belum diuji | | [1] |
 | Game layar penuh eksklusif | Belum diuji | Lewat sumber Layar, yang di Windows memakai Desktop Duplication, atau mode borderless. Zionly tidak menyusup ke proses game, karena bisa dianggap curang oleh anti-cheat | [4] |
@@ -76,10 +76,13 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 
 | Kemampuan | Status | Catatan | Sumber |
 | --- | --- | --- | --- |
-| Mikrofon dan suara komputer, volume, bisu, level | Diuji | Dengan PulseAudio | [1], [4] |
+| Mikrofon dan suara komputer, volume sampai 200%, bisu, level | Diuji | Dengan PulseAudio dan PipeWire | [1], [4] |
 | Peredam bising | Diuji | Tes otomatis | [4] |
+| Mikrofon hanya suara dekat | Diuji | Dengan rekaman satu dan tiga orang lain yang ikut bicara, belum di ruangan sungguhan. Orang yang bicara sekeras pemakainya tetap bisa masuk | Zionly |
 | Volume, bisu, dan pantauan sendiri untuk video, ponsel, overlay, serta efek dan gift | Diuji | Dengan PulseAudio | [1], [4] |
 | Pilih speaker atau headphone untuk mendengarkan | Diuji | Dengan PulseAudio: penonton tetap mendengar sekali saat Suara komputer juga aktif. Di Windows belum dicoba dengan perangkat sungguhan | [4] |
+| Volume mendengarkan dan volume hasil akhir | Diuji | Dengan PipeWire. Bila Suara komputer menangkap perangkat yang dipakai mendengarkan, volumenya ikut terdengar penonton | [4] |
+| Pindah ke perangkat pengganti saat yang dipilih hilang, lalu kembali | Diuji | Dengan perangkat tiruan di PipeWire, belum dengan Bluetooth sungguhan. Suara bisa keluar dari speaker paling lama tiga detik sebelum pantauan mikrofon dijeda | Zionly |
 | Daftar perangkat ikut berubah saat dicolok atau dilepas | Diuji | Dengan perangkat tiruan di PulseAudio | [4] |
 | Mono dan tunda | Belum diuji | Perhitungannya ada di tes otomatis | [4] |
 | Efek suara sendiri | Diuji | Tes otomatis | [3] |
@@ -90,13 +93,13 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 | Kemampuan | Status | Catatan | Sumber |
 | --- | --- | --- | --- |
 | Panel chat, gift, pengikut, suka, penonton | Belum diuji | Diuji dengan data tiruan, belum dengan LIVE nyata | [2], [8] |
-| Jendela mengambang, tembus pandang, selalu di atas | Diuji | Di X11. Wayland membatasi "selalu di atas" | [2] |
+| Jendela mengambang, tembus pandang, selalu di atas | Diuji | Di niri, KWin, mutter, sway, X11, dan Windows Server, saat difokuskan maupun tidak. Hyprland belum dicoba. X11 tanpa kompositor tidak mengenal tembus pandang, jadi latarnya gelap. Wayland membatasi "selalu di atas" | [2] |
 | Susunan jendela mengambang: gabung, atas bawah, atau berdampingan | Diuji | Urutan, ukuran, dan bagian yang tampil bisa diatur | [2] |
 | Kartu khusus gift besar | Diuji | Batas koinnya bisa diatur | [2] |
-| Klik tembus ke game | Belum diuji | | [2] |
+| Klik tembus ke game | Diuji | Di sway. Mati lagi setiap jendelanya dibuka ulang, dan bisa dimatikan dari panel LIVE | [2] |
 | Nama asli, koin, jumlah, dan pengirim gift | Diuji | Lewat Coba alert | [2] |
 | Gambar sendiri per gift | Diuji | Lewat Coba alert | [2] |
-| Suara sendiri per gift | Belum diuji | | [2] |
+| Suara sendiri per gift, dengan volumenya | Belum diuji | | [2] |
 | Alert, kotak chat, target, peringkat | Diuji | Tes otomatis dan Coba alert | [1], [2] |
 | Hitung mundur dan jam | Diuji | Tes otomatis | [1] |
 | Polling lewat nomor di chat | Diuji | Tes otomatis | [2] |

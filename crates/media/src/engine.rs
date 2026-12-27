@@ -328,9 +328,10 @@ impl Engine {
             self.publish_status(&p, &mut sources);
             for row in std::mem::take(&mut sources.started) {
                 if let LiveEvent::Gift { name, .. } = &row.event
-                    && let Some(s) = p.gifts.iter().find(|g| g.gift.eq_ignore_ascii_case(name)).and_then(|g| g.sound.as_ref())
+                    && let Some(g) = p.gifts.iter().find(|g| g.gift.eq_ignore_ascii_case(name))
+                    && let Some(s) = &g.sound
                 {
-                    self.play_sound(s, 1.0);
+                    self.play_sound(s, g.volume);
                 }
             }
             let took = now.elapsed().as_secs_f32() * 1000.0;
@@ -491,7 +492,14 @@ impl Engine {
         *self.no_sound.lock() = no_sound;
         let s = &p.settings;
         let effects = Effects { volume: s.effects_volume, muted: s.effects_muted, monitor: s.hear_effects };
-        *self.mixer.config.lock() = MixConfig { inputs: p.audio.clone(), media, effects, headphones: s.headphones.clone() };
+        *self.mixer.config.lock() = MixConfig {
+            inputs: p.audio.clone(),
+            media,
+            effects,
+            headphones: s.headphones.clone(),
+            headphones_volume: s.headphones_volume,
+            master_volume: s.master_volume,
+        };
     }
 
     fn publish_preview(&self, p: &Project, orient: Orientation, canvas: &Canvas, seq: u64, steady: bool) {

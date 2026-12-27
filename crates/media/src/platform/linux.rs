@@ -1,10 +1,10 @@
-use super::{Choice, Portal, args, choice};
+use super::{Choice, args, choice, pipewire};
 use crate::audio::{ChanBuf, Defaults, read_f32};
 use crate::ffmpeg;
+use crate::frame::Frame;
 use crate::sources::Proc;
 use anyhow::{Context, Result};
-use std::io::{BufReader, Write};
-use std::os::fd::AsRawFd;
+use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use x11rb::connection::Connection;
@@ -70,6 +70,36 @@ impl Pipe {
 
 pub fn is_wayland() -> bool {
     std::env::var_os("WAYLAND_DISPLAY").is_some()
+}
+
+/// Apakah bingkai jendela tembus pandang harus diserahkan ke desktop.
+///
+/// niri mengisi seluruh bagian belakang jendela tanpa bingkai dengan warna fokusnya, sehingga latar yang tembus pandang
+/// menjadi putih atau biru. Untuk jendela yang menyerahkan bingkainya, niri hanya menggambar garis pinggir. Desktop lain
+/// akan menambahkan bilah judul, jadi ini khusus niri, dan hanya bila niri menawarkannya (`prefer-no-csd` aktif).
+pub fn wants_desktop_frame() -> bool {
+    std::env::var_os("NIRI_SOCKET").is_some() && offers_desktop_frame().unwrap_or(false)
+}
+
+fn offers_desktop_frame() -> Result<bool> {
+    use wayland_client::globals::{GlobalListContents, registry_queue_init};
+    use wayland_client::protocol::wl_registry;
+    use wayland_client::{Connection, Dispatch, QueueHandle};
+
+    struct Ignore;
+    impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Ignore {
+        fn event(
+            _: &mut Self,
+            _: &wl_registry::WlRegistry,
+            _: wl_registry::Event,
+            _: &GlobalListContents,
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+        }
+    }
+    let (globals, _) = registry_queue_init::<Ignore>(&Connection::connect_to_env()?)?;
+    Ok(globals.contents().with_list(|l| l.iter().any(|g| g.interface == "zxdg_decoration_manager_v1")))
 }
 
 pub fn cameras() -> Vec<Choice> {
@@ -186,11 +216,11 @@ pub fn capture_args(kind: &Kind, fps: u32) -> Result<Vec<Vec<String>>> {
     })
 }
 
-/// Meminta izin lewat portal desktop, lalu membaca gambar dari PipeWire memakai GStreamer.
-/// Hanya elemen dari GStreamer inti, paket base, dan plugin PipeWire yang dipakai, supaya berjalan di distro mana pun.
-pub fn portal_capture(fps: u32) -> Result<Portal> {
+/// Meminta izin lewat portal desktop, lalu meneruskan gambarnya ke `publish` sampai `stopped`.
+pub fn portal_capture(fps: u32, stopped: &dyn Fn() -> bool, publish: Arc<dyn Fn(Frame) + Send + Sync>) -> Result<()> {
     use ashpd::desktop::screencast::*;
-    let (node, probe_fd, fd, keep) = pollster::block_on(async {
+    // Berbagi layar berakhir begitu `_session` dibuang.
+    let (node, fd, _session) = pollster::block_on(async {
         let proxy = Screencast::new().await?;
         let session = proxy.create_session(Default::default()).await?;
         proxy
@@ -201,56 +231,16 @@ pub fn portal_capture(fps: u32) -> Result<Portal> {
             .await?;
         let streams = proxy.start(&session, None, Default::default()).await?.response()?;
         let node = streams.streams().first().context("tidak ada layar yang dipilih")?.pipe_wire_node_id();
-        // Satu sambungan PipeWire tidak bisa dipakai dua proses, jadi minta dua.
-        let probe_fd = proxy.open_pipe_wire_remote(&session, Default::default()).await?;
         let fd = proxy.open_pipe_wire_remote(&session, Default::default()).await?;
-        anyhow::Ok((node, probe_fd, fd, (session, proxy)))
+        anyhow::Ok((node, fd, (session, proxy)))
     })
     .context("izin berbagi layar tidak diberikan")?;
-
-    let out = gst("-v", &probe_fd, node, &["num-buffers=1", "!", "fakesink"]).output().context(GST_HELP)?;
-    let log = String::from_utf8_lossy(&out.stdout);
-    let native = caps_size(&log).with_context(|| {
-        let why = String::from_utf8_lossy(&out.stderr).lines().next().unwrap_or("PipeWire tidak mengirim gambar").to_owned();
-        if why.contains("no element") { format!("{GST_HELP}. {why}") } else { why }
-    })?;
-    let size = limit(native);
-    let caps = format!("video/x-raw,format=RGBA,framerate={fps}/1,width={},height={},pixel-aspect-ratio=1/1", size.0, size.1);
-    let chain = ["!", "videorate", "!", "videoconvert", "!", "videoscale", "add-borders=true", "!", &caps, "!", "fdsink", "fd=1"];
-    let child = gst("-q", &fd, node, &[&["do-timestamp=true"][..], &chain].concat()).spawn().context(GST_HELP)?;
-    Ok(Portal { child, size, session: Box::new((fd, keep)) })
+    pipewire::receive(fd, node, fps, stopped, publish)
 }
 
-const GST_HELP: &str = "tangkapan layar di Wayland butuh gst-launch-1.0, GStreamer base, dan plugin PipeWire untuk GStreamer";
-
-/// `mode`: `-v` mencetak format gambar ke stdout, `-q` membiarkan stdout untuk gambarnya saja.
-fn gst(mode: &str, fd: &std::os::fd::OwnedFd, node: u32, rest: &[&str]) -> std::process::Command {
-    use std::os::unix::process::CommandExt;
-    let raw = fd.as_raw_fd();
-    let mut c = ffmpeg::command("gst-launch-1.0");
-    c.args([mode, "pipewiresrc"]).arg(format!("fd={raw}")).arg(format!("path={node}")).args(rest);
-    // SAFETY: fcntl aman dipanggil di antara fork dan exec; fd tetap terbuka sampai spawn selesai.
-    unsafe {
-        c.pre_exec(move || if libc::fcntl(raw, libc::F_SETFD, 0) < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) });
-    }
-    c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    c
-}
-
-/// Mencari "width=(int)1920, height=(int)1080" di keluaran gst-launch -v.
-fn caps_size(log: &str) -> Option<(usize, usize)> {
-    let number = |key: &str| {
-        let rest = &log[log.find(key)? + key.len()..];
-        rest[..rest.find(|c: char| !c.is_ascii_digit())?].parse::<usize>().ok().filter(|n| *n > 0)
-    };
-    Some((number("width=(int)")?, number("height=(int)")?))
-}
-
-/// Sisi panjang paling besar 1920 dan ukurannya genap, sama seperti sumber lain.
-fn limit((w, h): (usize, usize)) -> (usize, usize) {
-    let k = (1920.0 / w.max(h) as f64).min(1.0);
-    let even = |n: usize| ((n as f64 * k) as usize / 2 * 2).max(2);
-    (even(w), even(h))
+/// Kesiapan tangkapan layar di Wayland, untuk laporan perangkat.
+pub fn wayland_check() -> Result<String> {
+    pipewire::check()
 }
 
 pub fn audio_devices() -> Vec<(AudioDevice, String)> {
@@ -272,19 +262,38 @@ pub fn audio_outputs() -> Vec<Choice> {
 
 pub fn default_audio() -> Defaults {
     // `pactl` jauh lebih ringan daripada FFmpeg, tetapi tidak selalu terpasang.
-    let info = Command::new("pactl").arg("info").env("LC_ALL", "C").stderr(Stdio::null()).output();
-    if let Ok(o) = info
-        && o.status.success()
-    {
-        return parse_defaults(&String::from_utf8_lossy(&o.stdout));
+    if let Some(info) = pactl(&["info"]) {
+        let list = |kind| pactl(&["list", "short", kind]).map(|t| parse_serials(&t)).unwrap_or_default();
+        let (mic, output) = parse_defaults(&info);
+        return Defaults::new(mic, output, list("sources"), list("sinks"));
     }
-    let first = |ask| pulse_list(ask).into_iter().find(|d| d.0).map(|d| d.1.id);
-    Defaults { mic: first("-sources"), output: first("-sinks") }
+    let list = |ask| {
+        let found = pulse_list(ask);
+        (found.iter().find(|d| d.0).map(|d| d.1.id.clone()), found.into_iter().map(|d| (d.1.id, 0)).collect())
+    };
+    let ((mic, inputs), (output, outputs)) = (list("-sources"), list("-sinks"));
+    Defaults::new(mic, output, inputs, outputs)
 }
 
-fn parse_defaults(info: &str) -> Defaults {
+fn pactl(ask: &[&str]) -> Option<String> {
+    let o = Command::new("pactl").args(ask).env("LC_ALL", "C").stderr(Stdio::null()).output().ok()?;
+    o.status.success().then(|| String::from_utf8_lossy(&o.stdout).into_owned())
+}
+
+/// Mikrofon dan keluaran bawaan.
+fn parse_defaults(info: &str) -> (Option<String>, Option<String>) {
     let find = |key: &str| info.lines().find_map(|l| l.strip_prefix(key)).map(|v| v.trim().to_owned());
-    Defaults { mic: find("Default Source:"), output: find("Default Sink:") }
+    (find("Default Source:"), find("Default Sink:"))
+}
+
+/// Contoh baris, dipisah tab: `53 bluez_output.AA.1 PipeWire s16le 2ch 48000Hz RUNNING`
+fn parse_serials(list: &str) -> Vec<(String, u32)> {
+    let one = |l: &str| {
+        let mut parts = l.split('\t');
+        let serial = parts.next()?.parse().ok()?;
+        Some((parts.next()?.to_owned(), serial))
+    };
+    list.lines().filter_map(one).collect()
 }
 
 /// Nama perangkat keluaran di balik sebuah nama tangkapan.
@@ -334,16 +343,23 @@ pub struct Headphones {
 }
 
 impl Headphones {
-    pub fn open(device: &str) -> Result<Self> {
+    /// `again` berarti percobaan sebelumnya gagal. Sebabnya sudah tercatat, jadi tidak diulang tiap beberapa detik.
+    pub fn open(device: &str, again: bool) -> Result<Self> {
         let device = if device.is_empty() { "@DEFAULT_SINK@" } else { device };
         let mut child = ffmpeg::ffmpeg()
             .args(["-fflags", "nobuffer", "-probesize", "32", "-f", "f32le", "-ar", "48000", "-ac", "2", "-i", "pipe:0"])
             .args(["-f", "pulse", "-name", "Zionly Live Studio", "-device", device, "-buffer_duration", "60", "Pantauan"])
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn()?;
         let mut stdin = child.stdin.take().context("stdin")?;
+        let errors = BufReader::new(child.stderr.take().context("stderr")?);
+        std::thread::spawn(move || {
+            for line in errors.lines().map_while(Result::ok).filter(|_| !again) {
+                log::warn!("pemantauan: {line}");
+            }
+        });
         let (tx, rx) = crossbeam_channel::bounded::<Vec<[f32; 2]>>(16);
         std::thread::spawn(move || {
             for block in rx {
@@ -373,15 +389,8 @@ mod tests {
         assert_eq!(pulse_device("  pci.monitor [Monitor of Speaker] (none)"), Some((false, choice("pci.monitor", "Monitor of Speaker"))));
         assert_eq!(pulse_device("Auto-detected sinks for pulse:"), None);
         let d = parse_defaults("Server Name: x\nDefault Sink: usb.stereo\nDefault Source: usb.mic\n");
-        assert_eq!((d.output.as_deref(), d.mic.as_deref()), (Some("usb.stereo"), Some("usb.mic")));
-    }
-
-    #[test]
-    fn reads_capture_size() {
-        let log =
-            "/GstPipeWireSrc:pipewiresrc0.GstPad:src: caps = video/x-raw, format=(string)BGRx, width=(int)2560, height=(int)1440, x=1\n";
-        assert_eq!(caps_size(log), Some((2560, 1440)));
-        assert_eq!(caps_size("tanpa caps"), None);
-        assert_eq!((limit((2560, 1440)), limit((801, 601))), ((1920, 1080), (800, 600)));
+        assert_eq!((d.0.as_deref(), d.1.as_deref()), (Some("usb.mic"), Some("usb.stereo")));
+        let list = "53\tbluez.1\tPipeWire\ts16le 1ch 16000Hz\tRUNNING\n54\tbluez.1.monitor\tPipeWire\nrusak\n";
+        assert_eq!(parse_serials(list), [("bluez.1".to_owned(), 53), ("bluez.1.monitor".to_owned(), 54)]);
     }
 }

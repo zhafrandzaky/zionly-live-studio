@@ -109,7 +109,7 @@ pub fn show(app: &mut App, ctx: &egui::Context, p: &mut Project) {
                 Dialog::Settings(t) => settings(app, ui, p, t),
                 Dialog::Audio(id) => audio(app, ui, p, *id),
                 Dialog::Sounds => sounds(app, ui, p),
-                Dialog::Gifts => gifts(ui, p),
+                Dialog::Gifts => gifts(app, ui, p),
                 Dialog::Blocked(t) => blocked(ui, p, t),
                 Dialog::Summary(s) => summary(ui, s),
             }
@@ -457,7 +457,7 @@ fn ingredients(app: &mut App, ui: &mut Ui, p: &mut Project, found: Option<&Progr
     details(app, ui, p, found);
     ui.separator();
     ui.label(RichText::new("Stream key dari akun TikTok").font(theme::bold(14.0)));
-    ui.label("Di jendela TikTok, login lalu tekan tombol LIVE di sana. Bila TikTok memberi stream key, isian di bawah terisi sendiri.");
+    ui.label("Zionly membuka LIVE Producer, halaman resmi TikTok. Login dan mulai LIVE di sana. Bila TikTok memberi stream key, isian di bawah terisi sendiri.");
     ui.horizontal(|ui| {
         let open = matches!(found, Some(Progress::Opening | Progress::Waiting | Progress::NotOffered));
         if open {
@@ -475,7 +475,9 @@ fn ingredients(app: &mut App, ui: &mut Ui, p: &mut Project, found: Option<&Progr
             None | Some(Progress::Closed | Progress::Visiting) => ("", theme::MUTED),
             Some(Progress::Opening) => ("Membuka peramban", theme::MUTED),
             Some(Progress::Waiting) => ("Menunggu Anda memulai LIVE di jendela TikTok", theme::ACCENT),
-            Some(Progress::NotOffered) => ("TikTok hanya menawarkan aplikasi LIVE Studio untuk akun ini, tanpa stream key", theme::LIVE),
+            Some(Progress::NotOffered) => {
+                ("TikTok tidak membuka LIVE Producer. Bila Anda sudah login, biasanya akun ini belum diberi stream key", theme::LIVE)
+            }
             Some(Progress::Found(Credentials { landscape: Some(_), .. })) => ("Alamat potret dan lanskap diterima", theme::OK),
             Some(Progress::Found(_)) => ("Stream key diterima", theme::OK),
             Some(Progress::Failed(e)) => (e.as_str(), theme::LIVE),
@@ -486,9 +488,9 @@ fn ingredients(app: &mut App, ui: &mut Ui, p: &mut Project, found: Option<&Progr
         note(ui, "TikTok juga memberi alamat untuk kanvas lanskap. Nyalakan mode Dual sebelum mulai bila ingin mengirim keduanya.");
     }
     if let Some(l) = app.login.as_ref().filter(|_| matches!(found, Some(Progress::Waiting | Progress::NotOffered)))
-        && ui.link("Tombol LIVE tidak ada? Coba halaman LIVE Producer").clicked()
+        && ui.link("Buka lagi LIVE Producer").clicked()
     {
-        l.open_producer();
+        l.prepare_live();
     }
     note(
         ui,
@@ -730,6 +732,7 @@ fn settings(app: &mut App, ui: &mut Ui, p: &mut Project, t: &mut Testing) -> Nex
         row(ui, "Dengarkan di", |ui| {
             crate::mixer::headphones(app, ui, &mut s.headphones, 270.0);
         });
+        row(ui, "Volume dengar", |ui| crate::mixer::listening_volume(app, ui, &mut s.headphones_volume));
         note(ui, "Speaker atau headphone untuk suara yang ikon headphone-nya menyala di mixer. Penonton tetap mendengarnya sekali, juga bila kanal Suara komputer menangkap perangkat yang sama.");
         part(ui, "Jendela chat mengambang");
         row(ui, "Latar", |ui| {
@@ -739,19 +742,14 @@ fn settings(app: &mut App, ui: &mut Ui, p: &mut Project, t: &mut Testing) -> Nex
             ui.vertical(|ui| crate::chat_view::layout_options(ui, &mut s.chat.float_layout));
         });
         ui.checkbox(&mut s.chat.float_on_top, "Selalu di atas");
-        ui.checkbox(&mut s.chat.float_click_through, "Klik tembus ke game");
+        ui.add_enabled(s.chat.floating, egui::Checkbox::new(&mut app.float_pass, "Klik tembus ke game"))
+            .on_disabled_hover_text("Buka dulu jendela mengambangnya");
         if platform::is_wayland() || s.x11 {
             ui.checkbox(&mut s.x11, "Jalankan lewat XWayland (berlaku setelah aplikasi dibuka ulang)");
             note(ui, "Wayland tidak mengizinkan aplikasi menaruh dirinya selalu di atas. XWayland bisa, tetapi tulisan mungkin kurang tajam pada layar dengan skala besar.");
         }
         part(ui, "Pintasan global");
-        if ui.checkbox(&mut s.hotkeys, "Aktif").changed() {
-            app.hotkeys = if s.hotkeys {
-                hotkeys::Hotkeys::register().map_err(|e| app.toast(format!("Pintasan tidak bisa dipasang: {e}"), theme::LIVE)).ok()
-            } else {
-                None
-            };
-        }
+        ui.checkbox(&mut s.hotkeys, "Aktif");
         for (k, v) in hotkeys::HELP {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(*k).font(theme::bold(12.5)));
@@ -806,28 +804,71 @@ fn device_name(d: &AudioDevice, list: &[(AudioDevice, String)]) -> String {
     list.iter().find(|x| x.0 == *d).map_or_else(|| "Perangkat tidak terpasang".into(), |x| x.1.clone())
 }
 
+const MIC: &str = "Mikrofon";
+const COMPUTER: &str = "Suara komputer";
+
 fn audio(app: &mut App, ui: &mut Ui, p: &mut Project, id: Id) -> Next {
     app.find_audio(ui.ctx());
+    if !p.audio.iter().any(|a| a.id == id) {
+        return Next::Close;
+    }
+    heading(ui, "Pengaturan audio");
+    let room = (ui.ctx().content_rect().height() - 170.0).max(200.0);
+    ScrollArea::vertical().max_height(room).show(ui, |ui| channel(app, ui, p, id));
+    done(ui)
+}
+
+fn channel(app: &mut App, ui: &mut Ui, p: &mut Project, id: Id) {
     let list = app.devices.lock().audio.clone();
     let heard = app.engine.mixer.already_heard.lock().contains(&id);
-    let Some(a) = p.audio.iter_mut().find(|a| a.id == id) else { return Next::Close };
-    heading(ui, "Pengaturan audio");
+    let Some(a) = p.audio.iter_mut().find(|a| a.id == id) else { return };
     row(ui, "Nama", |ui| {
         ui.add(TextEdit::singleline(&mut a.name).char_limit(30));
     });
+    let mic = matches!(a.device, AudioDevice::Mic(_));
+    row(ui, "Jenis", |ui| {
+        for (to_mic, text) in [(true, MIC), (false, COMPUTER)] {
+            if ui.selectable_label(mic == to_mic, text).clicked() && mic != to_mic {
+                a.device = if to_mic { AudioDevice::Mic("default".into()) } else { AudioDevice::Desktop("default".into()) };
+                // Nama bawaan ikut berganti supaya tidak menyesatkan. Nama buatan pengguna dibiarkan.
+                if [MIC, COMPUTER, "Mikrofon tambahan"].contains(&a.name.as_str()) {
+                    a.name = text.into();
+                }
+            }
+        }
+    });
     row(ui, "Perangkat", |ui| {
         ComboBox::from_id_salt("audio").selected_text(device_name(&a.device, &list)).width(270.0).truncate().show_ui(ui, |ui| {
-            for (d, n) in &list {
+            let mic = matches!(a.device, AudioDevice::Mic(_));
+            for (d, n) in list.iter().filter(|x| matches!(x.0, AudioDevice::Mic(_)) == mic) {
                 ui.selectable_value(&mut a.device, d.clone(), n);
             }
         });
     });
+    row(ui, "Volume", |ui| crate::mixer::volume(ui, &mut a.volume, "Volume ke penonton"));
     row(ui, "Tunda suara", |ui| {
         ui.add(DragValue::new(&mut a.delay_ms).range(0..=5000).suffix(" ms"))
             .on_hover_text("Menyamakan suara dengan gambar kamera yang terlambat");
     });
-    ui.checkbox(&mut a.denoise, "Redam bising latar");
-    if matches!(a.device, AudioDevice::Mic(_)) {
+    let mic = matches!(a.device, AudioDevice::Mic(_));
+    row(ui, "Redam", |ui| {
+        let near = mic && a.near_only;
+        let choices = [
+            (false, false, "Mati", "Suara diteruskan apa adanya."),
+            (true, false, "Bising latar", "Membuang bunyi seperti kipas, AC, dan dengung. Suara orang lain tetap masuk."),
+            (false, true, "Hanya suara dekat", "Membuang bising, dan suara orang lain yang lebih pelan daripada suara Anda."),
+        ];
+        for (noise, others, text, help) in choices {
+            let on = near == others && (near || a.denoise == noise);
+            if (mic || !others) && ui.selectable_label(on, text).on_hover_text(help).clicked() {
+                (a.denoise, a.near_only) = (noise, others);
+            }
+        }
+    });
+    if mic && a.near_only {
+        crate::near_voice::limit(app, ui, a);
+    }
+    if mic {
         ui.checkbox(&mut a.no_echo, "Redam gema dari speaker")
             .on_hover_text("Membuang suara komputer yang ikut tertangkap mikrofon. Tidak perlu bila memakai headphone.");
     }
@@ -841,16 +882,13 @@ fn audio(app: &mut App, ui: &mut Ui, p: &mut Project, id: Id) -> Next {
     row(ui, "Dengarkan di", |ui| {
         crate::mixer::headphones(app, ui, &mut p.settings.headphones, 270.0);
     });
-    let mut gone = false;
+    row(ui, "Volume dengar", |ui| crate::mixer::listening_volume(app, ui, &mut p.settings.headphones_volume));
     if p.audio.len() > 1 {
         ui.add_space(6.0);
-        gone = ui.button("Hapus kanal ini").clicked();
+        if ui.button("Hapus kanal ini").clicked() {
+            p.audio.retain(|a| a.id != id);
+        }
     }
-    if gone {
-        p.audio.retain(|a| a.id != id);
-        return Next::Close;
-    }
-    done(ui)
 }
 
 const SOUND: &[&str] = &["mp3", "wav", "ogg", "m4a", "flac", "opus"];
@@ -868,7 +906,7 @@ fn sounds(app: &mut App, ui: &mut Ui, p: &mut Project) -> Next {
                     app.engine.play_sound(&s.path, s.volume);
                 }
                 ui.add(TextEdit::singleline(&mut s.name).char_limit(30).desired_width(150.0));
-                ui.add(Slider::new(&mut s.volume, 0.0..=1.5).show_value(false));
+                crate::mixer::volume(ui, &mut s.volume, "Volume efek ini");
                 if icons::button(ui, Icon::Trash, "Hapus dari daftar").clicked() {
                     gone = Some(s.id);
                 }
@@ -892,13 +930,13 @@ fn sounds(app: &mut App, ui: &mut Ui, p: &mut Project) -> Next {
     done(ui)
 }
 
-fn gifts(ui: &mut Ui, p: &mut Project) -> Next {
+fn gifts(app: &App, ui: &mut Ui, p: &mut Project) -> Next {
     heading(ui, "Gift saya");
     ui.label("Atur gambar dan suara sendiri untuk gift tertentu. Nama harus sama dengan nama gift di TikTok.");
     let mut gone = None;
     ScrollArea::vertical().max_height(340.0).show(ui, |ui| {
         for (n, g) in p.gifts.iter_mut().enumerate() {
-            ui.horizontal(|ui| {
+            let row = ui.horizontal(|ui| {
                 icons::gift(ui, &g.gift, 26.0);
                 ui.add(TextEdit::singleline(&mut g.gift).hint_text("Nama gift").char_limit(60).desired_width(120.0));
                 let mut choose = |label: &str, slot: &mut Option<std::path::PathBuf>, kind: &str, ext: &[&str]| {
@@ -913,11 +951,20 @@ fn gifts(ui: &mut Ui, p: &mut Project) -> Next {
                     gone = Some(n);
                 }
             });
+            if let Some(sound) = &g.sound {
+                ui.horizontal(|ui| {
+                    ui.add_space(row.response.rect.height() + 4.0);
+                    if icons::button(ui, Icon::Play, "Dengarkan contohnya").clicked() {
+                        app.engine.play_sound(sound, g.volume);
+                    }
+                    crate::mixer::volume(ui, &mut g.volume, "Volume suara gift ini");
+                });
+            }
         }
     });
     gone.map(|n| p.gifts.remove(n));
     if icons::wide(ui, Icon::Plus, "Tambah gift", None, 0.0).clicked() {
-        p.gifts.push(GiftMedia { gift: String::new(), image: None, sound: None });
+        p.gifts.push(GiftMedia { gift: String::new(), image: None, sound: None, volume: 1.0 });
     }
     note(ui, "Gift lain memakai gambar bawaan Zionly sesuai namanya, atau ikon kado bila belum ada gambarnya.");
     done(ui)

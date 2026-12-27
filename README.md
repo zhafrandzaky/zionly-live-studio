@@ -21,7 +21,7 @@ Zionly bukan produk TikTok dan tidak berafiliasi dengan TikTok. Logo, ikon, gamb
 - Efek wajah, masker, dan avatar yang mengikuti kepala
 - Efek dinamis: fokus, sorot, zoom sekejap, dan getar
 - Overlay dari tautan, misalnya Saweria atau layanan lain untuk OBS, dengan latar transparan dan suaranya
-- Audio mixer: volume dan bisu untuk setiap sumber yang bersuara, peredam bising dan gema, tunda suara, mono, dan pantauan di headphone pilihan
+- Audio mixer: volume dan bisu untuk setiap sumber yang bersuara, peredam bising, gema, dan suara orang lain, tunda suara, mono, dan pantauan di headphone pilihan
 - Mode dual: kanvas potret dan lanskap aktif bersamaan dengan tata letak masing-masing, dan bisa disiarkan ke dua tujuan sekaligus
 - Panel chat dan gift, dan jendela chat mengambang yang bisa tembus pandang
 - Bisukan, blokir, atau jadikan moderator langsung dari komentar, dan batalkan lewat Kelola penonton
@@ -42,14 +42,9 @@ Butuh prosesor x86_64, glibc 2.28 ke atas, dan FFmpeg 4.2 ke atas. Itu mencakup 
 
 Untuk mencopot, jalankan `./pasang.sh hapus`.
 
-Paket yang perlu ada:
+Satu-satunya paket yang wajib ada adalah `ffmpeg`. Di Fedora, ambil dari RPM Fusion.
 
-| Distro | Wajib | Untuk tangkapan layar di Wayland |
-| --- | --- | --- |
-| Arch, CachyOS, Manjaro | `ffmpeg` | `gstreamer gst-plugins-base gst-plugin-pipewire` |
-| Ubuntu, Mint, Debian | `ffmpeg` | `gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-pipewire` |
-| Fedora | `ffmpeg` dari RPM Fusion | `gstreamer1 gstreamer1-plugins-base pipewire-gstreamer` |
-| openSUSE | `ffmpeg` | `gstreamer gstreamer-plugins-base gstreamer-plugin-pipewire` |
+Tangkapan layar di Wayland memakai PipeWire dan portal desktop, yang sudah ada di GNOME, KDE, dan sebagian besar desktop lain. Bila dialog pilihan layar tidak muncul, pasang portal untuk desktop Anda, misalnya `xdg-desktop-portal-gnome` untuk niri atau `xdg-desktop-portal-wlr` untuk sway.
 
 Chrome, Chromium, Edge, atau Brave dibutuhkan untuk sumber halaman web, chat LIVE, dan pengambilan stream key. Fitur lain berjalan tanpa peramban. Chromium versi Snap dan Flatpak tidak bisa dipakai karena dibatasi dari folder data aplikasi.
 
@@ -97,7 +92,7 @@ Bila ada rilis baru, tombol berisi nomor versinya muncul di bilah atas. Unduh da
 TikTok harus memberi akun Anda akses LIVE dengan stream key. Zionly tidak bisa membukakan akses itu.
 
 1. Tekan **Mulai LIVE**, lalu isi judul dan topik.
-2. Tekan **Buka TikTok** dan login di jendela TikTok. Zionly mengisikan judul dan topik di halaman itu bila isiannya tersedia, dan menunjukkan mana yang benar-benar terisi. Setelah itu, mulai LIVE di sana. Bila TikTok memberi stream key, isiannya terisi sendiri. Cara ini tidak resmi dan bisa berhenti bekerja.
+2. Tekan **Buka TikTok**. Zionly membuka [LIVE Producer](https://livecenter.tiktok.com/producer), halaman resmi TikTok, lalu Anda login di sana. Zionly mengisikan judul dan topik di halaman itu bila isiannya tersedia, dan menunjukkan mana yang benar-benar terisi. Setelah itu, mulai LIVE di sana. Bila TikTok memberi stream key, isiannya terisi sendiri. Cara ini tidak resmi dan bisa berhenti bekerja.
 3. Atau tempel alamat server dan stream key yang Anda punya. Cara ini selalu bisa dipakai.
 
 Sambungan chat dan gift juga tidak resmi. Baca risikonya di [docs/tiktok.md](docs/tiktok.md).
@@ -128,4 +123,4 @@ Laporan bug, hasil uji di perangkat Anda, dan perubahan kode diterima. Mulai dar
 
 Zionly Live Studio berlisensi [GPL-3.0](LICENSE). Anda boleh memakai, mempelajari, mengubah, dan membagikannya, juga secara komersial. Bila Anda membagikan versi yang diubah, kodenya harus ikut dibuka dengan lisensi yang sama. Tidak ada jaminan apa pun.
 
-Komponen pihak lain tetap memakai lisensinya sendiri. Huruf Plus Jakarta Sans memakai [SIL Open Font License](assets/PlusJakartaSans-OFL.txt). Model pemisah latar berasal dari MediaPipe dengan [lisensi Apache 2.0](assets/model/README.md), dan server scrcpy juga [Apache 2.0](assets/ponsel/LISENSI.txt). Lisensi pustaka Rust ikut di dalam setiap paket rilis.
+Komponen pihak lain tetap memakai lisensinya sendiri. Huruf Plus Jakarta Sans memakai [SIL Open Font License](assets/PlusJakartaSans-OFL.txt). Model pemisah latar dari MediaPipe dan model suara dekat dari Weya AI memakai [lisensi Apache 2.0](assets/model/README.md), dan server scrcpy juga [Apache 2.0](assets/ponsel/LISENSI.txt). Lisensi pustaka Rust ikut di dalam setiap paket rilis.

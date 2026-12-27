@@ -1,4 +1,5 @@
 //! Mixer audio 48 kHz stereo. Setiap 10 ms satu blok dicampur dan dikirim ke semua keluaran.
+use crate::near::{self, NearVoice};
 use crate::platform;
 use crossbeam_channel::{Sender, TrySendError};
 use nnnoiseless::DenoiseState;
@@ -13,7 +14,7 @@ use std::time::{Duration, Instant};
 use zionly_domain::model::{AudioDevice, AudioInput, Id};
 
 pub const BLOCK: usize = 480;
-type Stereo = [f32; 2];
+pub(crate) type Stereo = [f32; 2];
 /// Cadangan sebelum mulai dimainkan, untuk meredam pengiriman yang tidak rata.
 const PREBUFFER: usize = BLOCK * 4;
 const MAX_BACKLOG: usize = BLOCK * 20;
@@ -120,13 +121,27 @@ impl Default for Effects {
     }
 }
 
-#[derive(Default)]
 pub struct MixConfig {
     pub inputs: Vec<AudioInput>,
     pub media: Vec<Media>,
     pub effects: Effects,
     /// Perangkat untuk mendengarkan. Kosong berarti bawaan sistem.
     pub headphones: String,
+    pub headphones_volume: f32,
+    pub master_volume: f32,
+}
+
+impl Default for MixConfig {
+    fn default() -> Self {
+        Self {
+            inputs: vec![],
+            media: vec![],
+            effects: Effects::default(),
+            headphones: String::new(),
+            headphones_volume: 1.0,
+            master_volume: 1.0,
+        }
+    }
 }
 
 /// Perangkat bawaan sistem saat ini. `None` bila belum diketahui.
@@ -134,15 +149,79 @@ pub struct MixConfig {
 pub struct Defaults {
     pub mic: Option<String>,
     pub output: Option<String>,
+    /// Perangkat yang terpasang beserta nomornya. Nomornya berganti saat perangkat dibuat ulang,
+    /// misalnya Bluetooth yang pindah ke mode telepon. Selalu 0 bila sistem tidak memberi nomor.
+    pub inputs: Vec<(String, u32)>,
+    pub outputs: Vec<(String, u32)>,
+    /// Yang baru saja hilang. Bluetooth hilang sekejap saat berganti mode, jadi belum dianggap terputus.
+    blinking: Vec<String>,
 }
 
 impl Defaults {
+    pub fn new(mic: Option<String>, output: Option<String>, inputs: Vec<(String, u32)>, outputs: Vec<(String, u32)>) -> Self {
+        Self { mic, output, inputs, outputs, blinking: vec![] }
+    }
+
+    fn after(mut self, before: &Self) -> Self {
+        let gone = before.all().filter(|d| !self.all().any(|now| now.0 == d.0));
+        self.blinking = gone.map(|d| d.0.clone()).collect();
+        self
+    }
+
+    fn all(&self) -> impl Iterator<Item = &(String, u32)> {
+        self.inputs.iter().chain(&self.outputs)
+    }
+
+    fn installed(&self, name: &str) -> bool {
+        let unknown = self.inputs.is_empty() && self.outputs.is_empty();
+        unknown || self.blinking.iter().any(|b| b == name) || self.all().any(|d| d.0 == name)
+    }
+
+    /// Perangkat yang dipakai kanal saat ini: pilihan pengguna selama terpasang, atau penggantinya.
+    fn usable(&self, d: &AudioDevice) -> AudioDevice {
+        let (AudioDevice::Mic(name) | AudioDevice::Desktop(name)) = d;
+        if name == "default" || self.installed(name) {
+            return d.clone();
+        }
+        // Tanpa mikrofon, sistem menunjuk suara komputer sebagai masukan bawaan. Itu bukan pengganti mikrofon.
+        let is_mic = |n: &String| platform::output_of(n) == n;
+        match d {
+            AudioDevice::Desktop(_) => AudioDevice::Desktop("default".into()),
+            AudioDevice::Mic(_) if self.mic.as_ref().is_some_and(is_mic) => AudioDevice::Mic("default".into()),
+            AudioDevice::Mic(_) => self.inputs.iter().find(|i| is_mic(&i.0)).map_or_else(|| d.clone(), |i| AudioDevice::Mic(i.0.clone())),
+        }
+    }
+
+    /// Perangkat untuk mendengarkan saat ini. Kosong berarti bawaan sistem.
+    fn usable_output<'a>(&self, headphones: &'a str) -> &'a str {
+        if self.installed(headphones) { headphones } else { "" }
+    }
+
     fn of(&self, d: &AudioDevice) -> Option<&String> {
         match d {
             AudioDevice::Mic(n) if n == "default" => self.mic.as_ref(),
             AudioDevice::Desktop(n) if n == "default" => self.output.as_ref(),
             _ => None,
         }
+    }
+
+    /// Nomor perangkat untuk mendengarkan saat ini.
+    fn listening(&self, headphones: &str) -> Option<u32> {
+        let name = if headphones.is_empty() { self.output.as_deref()? } else { headphones };
+        self.outputs.iter().find(|s| s.0 == name).map(|s| s.1)
+    }
+
+    /// Nomor perangkat yang direkam sebuah kanal saat ini.
+    fn recording(&self, d: &AudioDevice) -> Option<u32> {
+        let found = match d {
+            AudioDevice::Desktop(n) if n == "default" => {
+                let output = self.output.as_deref()?;
+                self.inputs.iter().find(|s| s.0 != output && platform::output_of(&s.0) == output)
+            }
+            AudioDevice::Mic(n) if n == "default" => self.inputs.iter().find(|s| Some(&s.0) == self.mic.as_ref()),
+            AudioDevice::Mic(n) | AudioDevice::Desktop(n) => self.inputs.iter().find(|s| s.0 == *n),
+        };
+        found.map(|s| s.1)
     }
 
     /// Apakah kanal ini menangkap perangkat yang dipakai untuk mendengarkan.
@@ -171,13 +250,21 @@ pub struct Mixer {
     pub config: Mutex<MixConfig>,
     /// Puncak level per kanal (0..1+), menurun perlahan.
     pub levels: Mutex<HashMap<Id, f32>>,
+    /// Kuat suara dekat (dB) sebelum gerbangnya, untuk kanal yang memakainya.
+    pub voices: Mutex<HashMap<Id, f32>>,
     pub master: Mutex<f32>,
+    /// Puncak level di perangkat untuk mendengarkan.
+    pub ears: Mutex<f32>,
     /// Perangkat yang gagal dibuka.
     pub failed: Mutex<Vec<Id>>,
     /// Kanal yang menangkap perangkat untuk mendengarkan, jadi sudah terdengar dengan sendirinya.
     pub already_heard: Mutex<Vec<Id>>,
+    /// Kanal yang perangkat pilihannya tidak terpasang dan sedang memakai penggantinya.
+    pub replaced: Mutex<Vec<Id>>,
     /// Perangkat untuk mendengarkan tidak bisa dibuka.
     pub headphones_failed: AtomicBool,
+    /// Perangkat pilihan untuk mendengarkan tidak terpasang, jadi suaranya keluar di bawaan sistem.
+    pub headphones_replaced: AtomicBool,
     defaults: Mutex<Defaults>,
     effects: Mutex<Vec<Playing>>,
     sinks: Mutex<Vec<Sink>>,
@@ -217,43 +304,76 @@ impl Echo {
     }
 }
 
+/// Pemisah suara dekat dan kuat suara terakhirnya (dB).
+struct Near {
+    voice: Box<NearVoice>,
+    level: f32,
+}
+
 struct Channel {
+    /// Pilihan pengguna, dan yang benar-benar terbuka.
     device: AudioDevice,
+    using: AudioDevice,
     /// Perangkat bawaan yang sebenarnya terbuka, untuk mengetahui saat sistem menggantinya.
     real: Option<String>,
+    serial: Option<u32>,
     buf: Arc<ChanBuf>,
     #[allow(dead_code)]
     handle: Box<dyn std::any::Any>,
     opened: Instant,
     echo: Option<Box<Echo>>,
     denoise: Option<[Box<DenoiseState<'static>>; 2]>,
+    near: Option<Near>,
     delay: VecDeque<Stereo>,
 }
 
-fn open(device: &AudioDevice) -> Channel {
+/// Membuka `using`, yaitu perangkat pilihan pengguna atau penggantinya.
+fn open(device: &AudioDevice, using: &AudioDevice) -> Channel {
     let buf = Arc::new(ChanBuf::default());
-    let handle: Box<dyn std::any::Any> = match platform::audio_capture(device, buf.clone()) {
+    let handle: Box<dyn std::any::Any> = match platform::audio_capture(using, buf.clone()) {
         Ok(h) => Box::new(h),
         Err(e) => {
-            log::warn!("audio {device:?}: {e:#}");
+            log::warn!("audio {using:?}: {e:#}");
             buf.set_ended();
             Box::new(())
         }
     };
-    Channel { device: device.clone(), real: None, buf, handle, opened: Instant::now(), echo: None, denoise: None, delay: VecDeque::new() }
+    Channel {
+        device: device.clone(),
+        using: using.clone(),
+        real: None,
+        serial: None,
+        buf,
+        handle,
+        opened: Instant::now(),
+        echo: None,
+        denoise: None,
+        near: None,
+        delay: VecDeque::new(),
+    }
 }
 
 impl Channel {
-    /// Membuka ulang bila perangkatnya hilang, atau bila sistem pindah ke bawaan lain, misalnya saat headphone dicolok.
+    /// Membuka penggantinya bila perangkatnya hilang, kembali bila sudah ada, atau membuka ulang
+    /// bila sistem pindah ke bawaan lain, misalnya saat headphone dicolok.
     fn keep_open(&mut self, defaults: &Defaults) {
-        let now = defaults.of(&self.device);
+        let usable = defaults.usable(&self.device);
+        if usable != self.using {
+            log::info!("audio {:?}: memakai {usable:?}", self.device);
+            *self = open(&self.device, &usable);
+        }
+        let now = defaults.of(&self.using);
+        let serial = defaults.recording(&self.using);
         let moved = self.real.is_some() && now.is_some() && self.real.as_ref() != now;
+        // Server suara memindahkan rekaman ke perangkat lain saat perangkatnya hilang, dan tidak selalu mengembalikannya.
+        let moved = moved || serial.is_some() && self.serial.is_some() && self.serial != serial;
         if moved || self.buf.ended() && self.opened.elapsed() > Duration::from_secs(3) {
-            *self = open(&self.device);
+            *self = open(&self.device, &usable);
         }
         if let Some(n) = now {
             self.real = Some(n.clone());
         }
+        self.serial = serial.or(self.serial);
     }
 }
 
@@ -279,7 +399,7 @@ impl Route {
     }
 }
 
-/// Peredam gema, mono, peredam bising, dan penundaan untuk satu blok. `speaker` adalah suara komputer pada saat yang sama.
+/// Peredam gema, mono, peredam bising atau suara orang lain, dan penundaan untuk satu blok. `speaker` adalah suara komputer pada saat yang sama.
 fn process(ch: &mut Channel, cfg: &AudioInput, b: &mut [Stereo; BLOCK], speaker: Option<&[Stereo; BLOCK]>) {
     if let (true, Some(speaker)) = (cfg.no_echo, speaker) {
         ch.echo.get_or_insert_with(|| Box::new(Echo::new())).run(b, speaker);
@@ -291,7 +411,15 @@ fn process(ch: &mut Channel, cfg: &AudioInput, b: &mut [Stereo; BLOCK], speaker:
             *s = [(s[0] + s[1]) * 0.5; 2];
         }
     }
-    if cfg.denoise {
+    // Suara komputer berisi banyak suara yang semuanya diinginkan, jadi hanya untuk mikrofon.
+    if cfg.near_only && matches!(cfg.device, AudioDevice::Mic(_)) {
+        let near = ch.near.get_or_insert_with(|| Near { voice: Box::default(), level: near::QUIETEST });
+        near.level = near.voice.run(b, cfg.near_limit);
+        ch.denoise = None;
+    } else {
+        ch.near = None;
+    }
+    if cfg.denoise && ch.near.is_none() {
         let st = ch.denoise.get_or_insert_with(|| [DenoiseState::new(), DenoiseState::new()]);
         for (c, st) in st.iter_mut().enumerate() {
             let input: [f32; BLOCK] = std::array::from_fn(|i| b[i][c] * 32768.0);
@@ -315,6 +443,23 @@ fn process(ch: &mut Channel, cfg: &AudioInput, b: &mut [Stereo; BLOCK], speaker:
             ch.delay.push_back(*s);
             *s = ch.delay.pop_front().unwrap_or_default();
         }
+    }
+}
+
+/// Perangkat untuk mendengarkan yang sedang terbuka, beserta keadaannya saat dibuka.
+struct Monitor {
+    out: platform::Headphones,
+    chosen: String,
+    default: Option<String>,
+    serial: Option<u32>,
+}
+
+impl Monitor {
+    /// Suaranya tidak lagi keluar di perangkat yang seharusnya.
+    fn misplaced(&self, headphones: &str, now: &Defaults) -> bool {
+        self.chosen != headphones
+            || (headphones.is_empty() && self.default.is_some() && self.default != now.output)
+            || (self.serial.is_some() && self.serial != now.listening(headphones))
     }
 }
 
@@ -353,7 +498,9 @@ impl Mixer {
     fn follow_defaults(&self) {
         while !self.stop.load(Ordering::Relaxed) {
             let now = platform::default_audio();
-            *self.defaults.lock() = now;
+            let mut last = self.defaults.lock();
+            *last = now.after(&last);
+            drop(last);
             std::thread::park_timeout(Duration::from_secs(3));
         }
     }
@@ -380,9 +527,8 @@ impl Mixer {
         let mut chans: HashMap<Id, Channel> = HashMap::new();
         // Suara komputer untuk peredam gema, bila pengguna tidak memasukkannya ke mixer.
         let mut speaker: Option<Channel> = None;
-        let mut limiter = Limiter(1.0);
-        // Headphone yang sedang terbuka, beserta nama pilihan dan perangkat bawaan saat dibuka.
-        let mut monitor: Option<(platform::Headphones, String, Option<String>)> = None;
+        let (mut limiter, mut ears_limiter) = (Limiter(1.0), Limiter(1.0));
+        let mut monitor: Option<Monitor> = None;
         let mut monitor_retry = Instant::now();
         let mut start = Instant::now();
         let mut n: u64 = 0;
@@ -400,13 +546,17 @@ impl Mixer {
 
             let mut out = Route { mix: [[0.0; 2]; BLOCK], ears: [[0.0; 2]; BLOCK], monitoring: false, returns: false };
             let mut levels = vec![];
-            let mut failed = vec![];
+            let (mut failed, mut replaced) = (vec![], vec![]);
             let defaults = self.defaults.lock().clone();
-            let headphones;
+            let (headphones, volumes, pause_mics);
             {
                 let cfg = self.config.lock();
-                headphones = cfg.headphones.clone();
-                let already: Vec<Id> = cfg.inputs.iter().filter(|i| defaults.captures(&i.device, &headphones)).map(|i| i.id).collect();
+                headphones = defaults.usable_output(&cfg.headphones).to_owned();
+                // Penggantinya mungkin speaker, dan mikrofon yang diputar di speaker akan mendengung.
+                pause_mics = headphones != cfg.headphones;
+                volumes = (cfg.master_volume, cfg.headphones_volume);
+                let already: Vec<Id> =
+                    cfg.inputs.iter().filter(|i| defaults.captures(&defaults.usable(&i.device), &headphones)).map(|i| i.id).collect();
                 let opened = |i: &AudioInput| chans.get(&i.id).is_some_and(|c| !c.buf.ended());
                 out.returns =
                     monitor.is_some() && cfg.inputs.iter().any(|i| already.contains(&i.id) && !i.muted && i.volume > 0.0 && opened(i));
@@ -416,7 +566,7 @@ impl Mixer {
                 let own = cfg.inputs.iter().find(|i| i.device == default).map(|i| i.id);
                 let mut heard = [[0.0; 2]; BLOCK];
                 if wants_speaker && own.is_none() {
-                    let ch = speaker.get_or_insert_with(|| open(&default));
+                    let ch = speaker.get_or_insert_with(|| open(&default, &default));
                     ch.keep_open(&defaults);
                     ch.buf.pop(&mut heard);
                 } else {
@@ -425,9 +575,12 @@ impl Mixer {
                 // Suara komputer diambil lebih dulu, karena mikrofon membutuhkannya.
                 let (first, rest): (Vec<_>, Vec<_>) = cfg.inputs.iter().partition(|i| Some(i.id) == own);
                 for i in first.into_iter().chain(rest) {
-                    let ch = chans.entry(i.id).or_insert_with(|| open(&i.device));
+                    let ch = chans.entry(i.id).or_insert_with(|| open(&i.device, &defaults.usable(&i.device)));
                     if ch.buf.ended() {
                         failed.push(i.id);
+                    }
+                    if ch.using != ch.device {
+                        replaced.push(i.id);
                     }
                     ch.keep_open(&defaults);
                     let mut b = [[0.0; 2]; BLOCK];
@@ -435,7 +588,7 @@ impl Mixer {
                     if Some(i.id) == own {
                         heard = b;
                     }
-                    let monitored = i.monitor && !already.contains(&i.id);
+                    let monitored = i.monitor && !already.contains(&i.id) && !(pause_mics && matches!(i.device, AudioDevice::Mic(_)));
                     // Mikrofon yang didengarkan sendiri ada di suara speaker, jadi peredam gema akan ikut membuangnya.
                     let hears_itself = monitored && defaults.captures(&default, &headphones);
                     process(ch, i, &mut b, (!hears_itself).then_some(&heard));
@@ -473,32 +626,41 @@ impl Mixer {
                 out.send(&b, cfg.effects.monitor);
                 *self.already_heard.lock() = already;
             }
-            let Route { mut mix, ears, monitoring, .. } = out;
+            let Route { mut mix, mut ears, monitoring, .. } = out;
+            mix.iter_mut().flatten().for_each(|s| *s *= volumes.0);
             limiter.run(&mut mix);
+            ears.iter_mut().flatten().for_each(|s| *s *= volumes.1);
+            ears_limiter.run(&mut ears);
 
-            let moved = |real: &Option<String>| headphones.is_empty() && real.is_some() && *real != defaults.output;
-            if !monitoring || monitor.as_ref().is_some_and(|m| m.1 != headphones || moved(&m.2)) {
+            if !monitoring || monitor.as_ref().is_some_and(|m| m.misplaced(&headphones, &defaults)) {
                 monitor = None;
                 monitor_retry = Instant::now();
                 self.headphones_failed.store(false, Ordering::Relaxed);
             }
             if monitoring && monitor.is_none() && Instant::now() >= monitor_retry {
-                match platform::Headphones::open(&headphones) {
-                    Ok(h) => monitor = Some((h, headphones.clone(), defaults.output.clone())),
+                let again = self.headphones_failed.load(Ordering::Relaxed);
+                match platform::Headphones::open(&headphones, again) {
+                    Ok(out) => {
+                        let (default, serial) = (defaults.output.clone(), defaults.listening(&headphones));
+                        monitor = Some(Monitor { out, chosen: headphones.clone(), default, serial });
+                    }
                     Err(e) => {
-                        log::warn!("pemantauan: {e:#}");
+                        if !again {
+                            log::warn!("pemantauan: {e:#}");
+                        }
                         self.headphones_failed.store(true, Ordering::Relaxed);
                     }
                 }
                 monitor_retry = Instant::now() + Duration::from_secs(3);
             }
-            if let Some((m, _, real)) = &mut monitor {
-                m.play(&ears);
-                if real.is_none() {
-                    real.clone_from(&defaults.output);
+            if let Some(m) = &mut monitor {
+                m.out.play(&ears);
+                if m.default.is_none() {
+                    m.default.clone_from(&defaults.output);
                 }
+                m.serial = m.serial.or_else(|| defaults.listening(&headphones));
                 if n.is_multiple_of(100) {
-                    let alive = m.alive();
+                    let alive = m.out.alive();
                     self.headphones_failed.store(!alive, Ordering::Relaxed);
                     if !alive {
                         monitor = None;
@@ -515,7 +677,12 @@ impl Mixer {
                 }
                 let mut m = self.master.lock();
                 *m = peak(&mix).max(*m * 0.94);
+                let mut m = self.ears.lock();
+                *m = if monitor.is_some() { peak(&ears).max(*m * 0.94) } else { 0.0 };
                 *self.failed.lock() = failed;
+                *self.replaced.lock() = replaced;
+                self.headphones_replaced.store(pause_mics, Ordering::Relaxed);
+                *self.voices.lock() = chans.iter().filter_map(|(id, c)| Some((*id, c.near.as_ref()?.level))).collect();
             }
 
             let mut sinks = self.sinks.lock();
@@ -574,12 +741,15 @@ mod tests {
         let device = AudioDevice::Mic("uji".into());
         let c = Channel {
             device: device.clone(),
+            using: device.clone(),
             real: None,
+            serial: None,
             buf: Arc::default(),
             handle: Box::new(()),
             opened: Instant::now(),
             echo: None,
             denoise: None,
+            near: None,
             delay: VecDeque::new(),
         };
         let i = AudioInput {
@@ -591,6 +761,8 @@ mod tests {
             mono: false,
             denoise: false,
             no_echo: false,
+            near_only: false,
+            near_limit: -55.0,
             delay_ms: 0,
             monitor: false,
         };
@@ -599,7 +771,7 @@ mod tests {
 
     #[test]
     fn knows_when_the_headphone_is_captured() {
-        let known = Defaults { mic: None, output: Some("speaker".into()) };
+        let known = Defaults { output: Some("speaker".into()), ..Defaults::default() };
         let desktop = |n: &str| AudioDevice::Desktop(n.into());
         for (device, headphones, same) in [
             (desktop("default"), "", true),
@@ -612,6 +784,44 @@ mod tests {
             assert_eq!(known.captures(&device, headphones), same, "{device:?} {headphones}");
         }
         assert!(!Defaults::default().captures(&desktop("default"), "headphone"), "belum diketahui");
+    }
+
+    fn devices(mic: &str, inputs: &[(&str, u32)], outputs: &[(&str, u32)]) -> Defaults {
+        let list = |l: &[(&str, u32)]| l.iter().map(|d| (d.0.to_owned(), d.1)).collect();
+        Defaults::new(Some(mic.into()), Some("laptop".into()), list(inputs), list(outputs))
+    }
+
+    #[test]
+    fn falls_back_and_returns() {
+        let (mic, laptop) = (|n: &str| AudioDevice::Mic(n.into()), ("laptop", 1));
+        let there = || devices("built-in", &[("built-in", 3), ("tws-mic", 4)], &[laptop, ("tws", 7)]);
+        let gone = || devices("built-in", &[("built-in", 3)], &[laptop]);
+        assert_eq!((there().usable(&mic("tws-mic")), there().usable_output("tws")), (mic("tws-mic"), "tws"));
+
+        let blink = gone().after(&there());
+        assert_eq!((blink.usable(&mic("tws-mic")), blink.usable_output("tws")), (mic("tws-mic"), "tws"), "hilang sekejap");
+        let gone = gone().after(&blink);
+        assert_eq!((gone.usable(&mic("tws-mic")), gone.usable_output("tws")), (mic("default"), ""));
+        assert_eq!(there().after(&gone).usable(&mic("tws-mic")), mic("tws-mic"));
+
+        // Komputer tanpa mikrofon internal memakai mikrofon luar yang ada.
+        let external = devices("built-in", &[("usb", 5)], &[laptop]);
+        assert_eq!(external.usable(&mic("default")), mic("default"));
+        #[cfg(target_os = "linux")]
+        {
+            let external = devices("laptop.monitor", &[("laptop.monitor", 2), ("usb", 5)], &[laptop]);
+            assert_eq!(external.usable(&mic("tws-mic")), mic("usb"), "suara komputer bukan mikrofon");
+        }
+        assert_eq!(Defaults::default().usable(&mic("tws-mic")), mic("tws-mic"), "daftar belum diketahui");
+    }
+
+    #[test]
+    fn notices_devices_that_came_back_as_new() {
+        let at = |serial| devices("built-in", &[("laptop.monitor", 2), ("tws-mic", serial)], &[("laptop", 1), ("tws", serial)]);
+        assert_eq!((at(7).listening("tws"), at(9).listening("tws"), at(9).listening("")), (Some(7), Some(9), Some(1)));
+        assert_eq!(at(9).recording(&AudioDevice::Mic("tws-mic".into())), Some(9));
+        #[cfg(target_os = "linux")]
+        assert_eq!(at(9).recording(&AudioDevice::Desktop("default".into())), Some(2));
     }
 
     #[test]
@@ -666,6 +876,20 @@ mod tests {
             }
         }
         assert!(after < before * 0.4, "{before} -> {after}");
+    }
+
+    #[test]
+    fn near_only_is_for_microphones() {
+        let (mut c, mut i) = chan();
+        i.near_only = true;
+        i.near_limit = -10.0;
+        let mut b = [[0.1; 2]; BLOCK];
+        process(&mut c, &i, &mut b, None);
+        assert_eq!(b, [[0.0; 2]; BLOCK]);
+        i.device = AudioDevice::Desktop("uji".into());
+        let mut b = [[0.1; 2]; BLOCK];
+        process(&mut c, &i, &mut b, None);
+        assert_eq!(b, [[0.1; 2]; BLOCK]);
     }
 
     #[test]

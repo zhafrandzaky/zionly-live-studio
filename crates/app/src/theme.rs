@@ -90,6 +90,14 @@ fn style(s: &mut egui::Style) {
     v.widgets.active.bg_stroke = Stroke::new(1.0, ACCENT);
 }
 
+/// egui hanya melihat klik di jendelanya sendiri, jadi klik di jendela atau aplikasi lain dikenali dari hilangnya fokus.
+pub fn close_menus_when_left(ctx: &egui::Context) {
+    let left = ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::WindowFocused(false))));
+    if left && egui::Popup::is_any_open(ctx) {
+        egui::Popup::close_all(ctx);
+    }
+}
+
 /// Menu yang tetap terbuka saat isinya diklik, supaya slider dan centang bisa diatur berturut-turut.
 /// Tombol yang harus menutup menu memanggil `ui.close()`.
 pub fn stay_open_menu(ui: &mut egui::Ui, label: &str, body: impl FnOnce(&mut egui::Ui)) {
