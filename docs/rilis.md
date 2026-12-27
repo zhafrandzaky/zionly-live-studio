@@ -27,7 +27,7 @@ Dari Linux: `rustup target add x86_64-pc-windows-gnu`, pasang mingw-w64, lalu `c
 
 ## GitHub Actions
 
-- **Periksa** berjalan di setiap push ke `main` dan setiap pull request: format, clippy, lisensi dependensi, catatan rilis, dan tes di Linux dan Windows. Artifacts-nya berisi `.exe`.
+- **Periksa** berjalan di setiap push ke `main` dan setiap pull request: format, clippy, lisensi dependensi, catatan rilis, dan tes di Linux dan Windows. Artifacts-nya berisi `.exe`, dan di pull request juga arsip Linux. Cara mencobanya ada di [pengujian.md](pengujian.md#mencoba-pull-request).
 - **Paket** dijalankan manual dari tab Actions, dan otomatis saat rilis. Isinya membangun arsip Linux, lalu membuka aplikasinya di sembilan distro.
 - **Rilis** berjalan di setiap push ke `main`, tetapi langsung berhenti bila nomor versi di `Cargo.toml` tidak naik. Bila naik, ia menjalankan Periksa dan Paket, membangun paket Windows, lalu membuat tag `v<versi>` dan menerbitkan rilisnya. Satu saja yang gagal, tidak ada yang terbit.
 

@@ -42,6 +42,7 @@ Baca dulu:
 
 5. Tulis perubahannya di [CHANGELOG.md](CHANGELOG.md), bagian "Belum dirilis" di paling atas (buat bila belum ada), dengan bahasa untuk pengguna. Perubahan yang tidak terasa oleh pengguna tidak perlu ditulis.
 6. Buka pull request dan isi formulirnya. Perubahan tampilan disertai gambar sebelum dan sesudah.
+7. Setelah pemeriksaannya selesai, paket Linux dan Windows dari perubahan Anda bisa diunduh dan [dicoba](docs/pengujian.md#mencoba-pull-request).
 
 Jangan mengubah nomor versi. Nomor itu yang memicu rilis, jadi pengelola yang menaikkannya.
 

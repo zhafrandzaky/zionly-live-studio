@@ -40,6 +40,37 @@ Tutup dan buka lagi Terminal, ekstrak paket Windows, lalu buka `zionly-live-stud
 15. **LIVE.** Bila akun punya akses, tekan Mulai LIVE, isi judul, lalu tekan Buka TikTok. Periksa apakah judul terisi dan daftar topik muncul, lalu mulai LIVE dan sambungkan chat. Ini bagian yang paling perlu dicoba, karena belum pernah diuji dengan TikTok sungguhan.
 16. **Atur penonton.** Selama LIVE dan chat tersambung, minta teman berkomentar dari akun lain. Klik komentarnya, pilih Bisukan, login sekali, lalu pilih lamanya di dropdown yang terbuka di menu itu. Pastikan komentar tidak tergeser. Periksa di ponsel teman itu bahwa ia tidak bisa berkomentar, lalu batalkan lewat ikon Kelola penonton. Ulangi untuk Jadikan moderator dan Blokir.
 
+## Mencoba pull request
+
+Setiap pull request menghasilkan paket yang bisa dicoba sebelum digabungkan.
+
+**Periksa kodenya dulu bila berasal dari orang lain.** Lulus uji otomatis berarti programnya berjalan, bukan berarti aman. Program yang Anda buka bisa membaca semua berkas Anda, termasuk sesi login. Buka tab **Files changed**, dan perhatikan terutama:
+
+- `build.rs`, `Cargo.toml`, `Cargo.lock`, dan `.cargo/`: kode atau dependensi baru yang ikut dijalankan
+- `.github/` dan `packaging/`: perubahan pada cara paketnya dibuat
+- alamat internet baru, dan kode yang membaca berkas atau menjalankan program lain
+- berkas biner, yang isinya tidak bisa dibaca di sana
+
+Bila ada bagian yang tidak Anda mengerti, jangan jalankan paketnya. Untuk kontributor baru, GitHub bisa menunggu Anda menekan **Approve and run** sebelum ujinya berjalan. Periksa kodenya sebelum menekan itu juga.
+
+Mengunduhnya:
+
+1. Login ke GitHub, buka pull request-nya, lalu buka tab **Checks** dan pilih **Periksa**.
+2. Di bagian **Artifacts**, unduh `zionly-live-studio-pr-<nomor>-linux-x86_64` atau `zionly-live-studio-windows-x86_64`. Bila belum ada, tunggu pekerjaan `linux` atau `windows` selesai.
+
+Di Linux, jalankan langsung tanpa memasang, dengan folder data terpisah supaya proyek dan sesi login Anda tidak terpakai:
+
+```sh
+unzip zionly-live-studio-pr-*-linux-x86_64.zip
+tar xf zionly-live-studio-*-linux-x86_64.tar.gz
+cd zionly-live-studio-*-linux-x86_64/
+XDG_DATA_HOME="$PWD/data-uji" ./zionly-live-studio
+```
+
+Folder terpisah itu menjaga pengaturan Anda, tetapi bukan pelindung dari program yang berniat jahat.
+
+Di Windows, tutup Zionly dan salin folder `%APPDATA%\zionly-live-studio` sebagai cadangan, lalu ekstrak dan buka `.exe`-nya. Paket percobaan memakai folder data yang sama dengan versi yang terpasang.
+
 ## Sudah diuji di mana
 
 | Lingkungan | Yang diuji |
