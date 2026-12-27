@@ -17,7 +17,7 @@ Pemilik repositori melarang atribusi AI dalam bentuk apa pun. Aturan ini mengala
 - Pakai identitas git pemilik repositori. Periksa dengan `git log --format='%an <%ae>%n%B' -1` sebelum push.
 - Nama cabang menyebut pekerjaannya, misalnya `perbaiki-mixer`. Jangan memakai awalan `claude/` atau nama alat lain, juga di pesan merge. Hapus cabang kerja setelah masuk ke `main`.
 - Tanpa emoji. Judul commit satu baris dalam bahasa Indonesia, misalnya "Perbaiki tangkapan layar di Wayland".
-- Jangan push paksa ke `main`, dan jangan membuat pull request bila tidak diminta.
+- Semua perubahan masuk ke `main` lewat pull request, dan baru digabungkan setelah pemeriksaan `gaya`, `tes`, dan `windows` lulus. Jangan push langsung atau push paksa ke `main`. Judul dan isi pull request mengikuti aturan yang sama dengan commit.
 
 ## Skill
 

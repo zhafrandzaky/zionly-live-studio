@@ -35,7 +35,7 @@ Dari Linux: `rustup target add x86_64-pc-windows-gnu`, pasang mingw-w64, lalu `c
 
 1. Ganti `version` di `Cargo.toml` dan `pkgver` di `packaging/arch/PKGBUILD`, lalu jalankan `cargo check` supaya `Cargo.lock` ikut berubah.
 2. Di `CHANGELOG.md`, ganti judul "Belum dirilis" dengan nomor versinya. Isinya menjadi catatan rilis. `packaging/catatan-rilis.sh` menampilkan hasilnya dan memeriksa nomornya.
-3. Gabungkan ke `main`. Rilis terbit sendiri setelah semua uji lulus.
+3. Kirim sebagai pull request, lalu gabungkan ke `main` setelah semua pemeriksaannya lulus. Rilis terbit sendiri setelah semua uji lulus.
 
 Bila gagal karena gangguan sesaat, tekan **Re-run failed jobs**. Bila perlu perbaikan, gabungkan perbaikannya, lalu jalankan alur Rilis secara manual di `main`. Dijalankan manual di cabang lain, alur ini membangun semuanya tanpa menerbitkan.
 
