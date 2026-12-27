@@ -809,10 +809,19 @@ const COMPUTER: &str = "Suara komputer";
 
 fn audio(app: &mut App, ui: &mut Ui, p: &mut Project, id: Id) -> Next {
     app.find_audio(ui.ctx());
+    if !p.audio.iter().any(|a| a.id == id) {
+        return Next::Close;
+    }
+    heading(ui, "Pengaturan audio");
+    let room = (ui.ctx().content_rect().height() - 170.0).max(200.0);
+    ScrollArea::vertical().max_height(room).show(ui, |ui| channel(app, ui, p, id));
+    done(ui)
+}
+
+fn channel(app: &mut App, ui: &mut Ui, p: &mut Project, id: Id) {
     let list = app.devices.lock().audio.clone();
     let heard = app.engine.mixer.already_heard.lock().contains(&id);
-    let Some(a) = p.audio.iter_mut().find(|a| a.id == id) else { return Next::Close };
-    heading(ui, "Pengaturan audio");
+    let Some(a) = p.audio.iter_mut().find(|a| a.id == id) else { return };
     row(ui, "Nama", |ui| {
         ui.add(TextEdit::singleline(&mut a.name).char_limit(30));
     });
@@ -841,8 +850,25 @@ fn audio(app: &mut App, ui: &mut Ui, p: &mut Project, id: Id) -> Next {
         ui.add(DragValue::new(&mut a.delay_ms).range(0..=5000).suffix(" ms"))
             .on_hover_text("Menyamakan suara dengan gambar kamera yang terlambat");
     });
-    ui.checkbox(&mut a.denoise, "Redam bising latar");
-    if matches!(a.device, AudioDevice::Mic(_)) {
+    let mic = matches!(a.device, AudioDevice::Mic(_));
+    row(ui, "Redam", |ui| {
+        let near = mic && a.near_only;
+        let choices = [
+            (false, false, "Mati", "Suara diteruskan apa adanya."),
+            (true, false, "Bising latar", "Membuang bunyi seperti kipas, AC, dan dengung. Suara orang lain tetap masuk."),
+            (false, true, "Hanya suara dekat", "Membuang bising, dan suara orang lain yang lebih pelan daripada suara Anda."),
+        ];
+        for (noise, others, text, help) in choices {
+            let on = near == others && (near || a.denoise == noise);
+            if (mic || !others) && ui.selectable_label(on, text).on_hover_text(help).clicked() {
+                (a.denoise, a.near_only) = (noise, others);
+            }
+        }
+    });
+    if mic && a.near_only {
+        crate::near_voice::limit(app, ui, a);
+    }
+    if mic {
         ui.checkbox(&mut a.no_echo, "Redam gema dari speaker")
             .on_hover_text("Membuang suara komputer yang ikut tertangkap mikrofon. Tidak perlu bila memakai headphone.");
     }
@@ -857,16 +883,12 @@ fn audio(app: &mut App, ui: &mut Ui, p: &mut Project, id: Id) -> Next {
         crate::mixer::headphones(app, ui, &mut p.settings.headphones, 270.0);
     });
     row(ui, "Volume dengar", |ui| crate::mixer::listening_volume(app, ui, &mut p.settings.headphones_volume));
-    let mut gone = false;
     if p.audio.len() > 1 {
         ui.add_space(6.0);
-        gone = ui.button("Hapus kanal ini").clicked();
+        if ui.button("Hapus kanal ini").clicked() {
+            p.audio.retain(|a| a.id != id);
+        }
     }
-    if gone {
-        p.audio.retain(|a| a.id != id);
-        return Next::Close;
-    }
-    done(ui)
 }
 
 const SOUND: &[&str] = &["mp3", "wav", "ogg", "m4a", "flac", "opus"];

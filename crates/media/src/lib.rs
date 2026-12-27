@@ -11,6 +11,7 @@ pub mod frame;
 mod gift_motifs;
 pub mod gifts;
 mod h264;
+pub mod near;
 pub mod output;
 pub mod phone;
 pub mod platform;

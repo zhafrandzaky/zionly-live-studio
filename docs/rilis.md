@@ -31,7 +31,19 @@ Dari Linux: `rustup target add x86_64-pc-windows-gnu`, pasang mingw-w64, lalu `c
 - **Paket** dijalankan manual dari tab Actions, dan otomatis saat rilis. Isinya membangun arsip Linux, lalu membuka aplikasinya di sembilan distro.
 - **Rilis** berjalan di setiap push ke `main`, tetapi langsung berhenti bila nomor versi di `Cargo.toml` tidak naik. Bila naik, ia menjalankan Periksa dan Paket, membangun paket Windows, lalu membuat tag `v<versi>` dan menerbitkan rilisnya. Satu saja yang gagal, tidak ada yang terbit.
 
+## Nomor versi
+
+Nomornya terdiri dari tiga angka, misalnya 0.6.0:
+
+- **Angka terakhir** naik untuk perbaikan bug: 0.6.0 menjadi 0.6.1.
+- **Angka tengah** naik untuk fitur baru, dan angka terakhir kembali ke nol: 0.6.1 menjadi 0.7.0.
+- **1.0.0** dipakai saat pemilik repositori menganggap Zionly sudah stabil.
+
+Nomornya tidak naik sendiri saat pull request digabungkan. Beberapa perbaikan bisa dikumpulkan di "Belum dirilis" dulu, lalu diterbitkan bersama dengan satu kenaikan nomor.
+
 ## Menerbitkan versi
+
+Sebelum nomornya dinaikkan di `main`, pemilik repositori mencoba hasil bangunannya dan menyetujuinya. Rilis yang sudah terbit terlihat orang lain dan tidak bisa benar-benar ditarik.
 
 1. Ganti `version` di `Cargo.toml` dan `pkgver` di `packaging/arch/PKGBUILD`, lalu jalankan `cargo check` supaya `Cargo.lock` ikut berubah.
 2. Di `CHANGELOG.md`, ganti judul "Belum dirilis" dengan nomor versinya. Isinya menjadi catatan rilis. `packaging/catatan-rilis.sh` menampilkan hasilnya dan memeriksa nomornya.

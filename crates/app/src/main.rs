@@ -10,6 +10,7 @@ mod icons;
 mod live_panel;
 mod mixer;
 mod moderation;
+mod near_voice;
 mod obs_import;
 mod phones;
 mod preview;

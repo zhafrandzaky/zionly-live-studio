@@ -268,6 +268,8 @@ fn channels(app: &mut App, ui: &mut Ui, p: &mut Project, pinned: bool) {
                     mono: false,
                     denoise: false,
                     no_echo: false,
+                    near_only: false,
+                    near_limit: zionly_domain::model::near_limit(),
                     delay_ms: 0,
                     monitor: false,
                 });

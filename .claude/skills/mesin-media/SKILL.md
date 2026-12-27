@@ -33,6 +33,7 @@ Tambah entri di `ENCODERS` dalam `ffmpeg.rs`. Aplikasi mencobanya sungguhan saat
 - Format PipeWire dirundingkan sekali per sambungan. Bila satu tawaran ditolak, buat stream baru dengan tawaran berikutnya.
 - Dua proses tidak bisa berbagi satu sambungan PipeWire. Minta `open_pipe_wire_remote` dua kali.
 - Headset Bluetooth menghilang sekejap saat mikrofonnya dibuka, lalu kembali dengan nomor seri baru. Bandingkan nomor serinya, bukan namanya saja.
+- Model `suara-dekat.onnx` tidak mengenali nada buatan sebagai suara orang. Uji dengan ucapan sungguhan di `crates/media/testdata`.
 - Semua sink di jalur UxPlay harus `async=false`. Tanpa itu, sink yang belum mendapat data menahan seluruh jalurnya dan tidak ada gambar.
 - Chrome berhenti menjawab `Page.captureScreenshot` bila jendelanya pendek dan halamannya diam. Jendelanya minimal 800x600, dan ukuran overlay diatur lewat `setDeviceMetricsOverride`.
 - `Page.enable` tidak dijawab selama navigasi tertahan di `Fetch.requestPaused`. Panggil sebelum menavigasi.
