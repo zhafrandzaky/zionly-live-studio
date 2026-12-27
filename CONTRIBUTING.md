@@ -48,7 +48,7 @@ Jangan mengubah nomor versi. Nomor itu yang memicu rilis, jadi pengelola yang me
 ## Aturan yang sering terlewat
 
 - Pakai identitas git Anda sendiri. Anda bertanggung jawab atas semua yang Anda kirim, dengan alat apa pun menulisnya.
-- Tanpa atribusi AI di kode, komentar, dokumen, commit, dan pull request, termasuk `Co-Authored-By` untuk asisten.
+- Jangan mencantumkan alat bantu sebagai penulis di kode, dokumen, nama cabang, commit, atau pull request. `Co-Authored-By` hanya untuk orang.
 - Tanpa emoji di antarmuka, kode, dokumen, dan commit.
 - Gambar dan ikon harus buatan sendiri atau berlisensi bebas yang cocok dengan GPL-3.0. Jangan memakai atau meniru aset TikTok.
 - Komentar, dokumen, dan judul commit memakai bahasa Indonesia. Nama di dalam kode memakai bahasa Inggris. Issues boleh ditulis dalam bahasa Inggris.

@@ -15,5 +15,5 @@
 - [ ] `cargo fmt`, `cargo clippy`, dan `cargo test` lulus
 - [ ] `CHANGELOG.md` diperbarui bila pengguna merasakan perubahannya
 - [ ] `docs/fitur.md` diperbarui bila ada fitur yang berubah
-- [ ] Tanpa emoji, tanpa atribusi AI, dan tanpa aset milik TikTok
+- [ ] Tanpa emoji, tanpa alat bantu yang dicantumkan sebagai penulis, dan tanpa aset milik TikTok
 - [ ] Saya setuju perubahan ini berlisensi GPL-3.0
