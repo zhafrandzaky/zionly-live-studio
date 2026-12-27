@@ -56,7 +56,9 @@ Gambar gift memakai kisi 64 dan menggambarkan arti namanya: Rose adalah mawar. B
 - Baris chat ringkas dan sejajar: kolom ikon di kiri, teks di tengah, koin di kanan. Kartu hanya untuk gift besar.
 - Di jendela mengambang, setiap baris punya alas gelap paling sedikit 72%, supaya terbaca di atas gambar apa pun.
 - Volume ditulis dalam persen, dari 0 sampai 200%, dengan ikon speaker di kiri penggesernya. 100% adalah suara asli. Semua penggeser volume memakai `mixer::volume`.
-- Hasil akhir dan Dengarkan di tetap terlihat di kanan mixer bila lebarnya cukup, sedangkan kanal lain bisa digeser.
+- Hasil akhir tetap terlihat di kanan mixer bila lebarnya cukup, sedangkan kanal lain bisa digeser. Dengarkan di menyusul di sebelahnya hanya selama ada ikon headphone yang aktif.
+- Bilah atas jendela mengambang sampai ke tepi jendela, tanpa celah di sudutnya.
+- Menu menutup saat klik di luarnya atau saat jendelanya kehilangan fokus (`theme::close_menus_when_left`).
 - Menu komentar membuka pilihan lanjutannya di bawah tombolnya sendiri. Setelah dipilih, keadaannya tampil sebagai ikon kecil di atas chat, jadi komentar tidak pernah tergeser.
 - Pengaturan diletakkan di sebelah hal yang diaturnya: sambungan di sebelah Sambungkan, isi chat di baris tab, dan pengaturan sumber lewat tombol di barisnya. Memilih sumber tidak pernah menutupi chat.
 

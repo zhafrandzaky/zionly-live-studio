@@ -56,6 +56,8 @@ Di Wayland, `platform/pipewire.rs` menerima layar langsung dari PipeWire. Tawara
 
 Jendela utama dan jendela chat mengambang memakai `App` yang sama lewat `Shell` di `app.rs`. Wayland tidak meminta gambar baru untuk jendela yang tidak terlihat, misalnya saat tertutup game. Karena itu jendela mengambang menggambar dirinya sendiri, dan pekerjaan berkala seperti pintasan, ganti adegan otomatis, dan simpan otomatis berada di `App::logic`, bukan di fungsi yang menggambar.
 
+Tembus pandang bergantung pada tiga hal. eframe menentukannya untuk semua jendela dari jendela utama, jadi jendela utama ikut ditandai tembus pandang walau tertutup panelnya. Di Windows, gambarnya harus lewat DirectX 12 dengan DirectComposition, karena jalur lain membuang tembus pandangnya; `see_through_adapter` di `main.rs` memilihnya. Di niri, jendela tanpa bingkai diisi warna fokus dari belakang, jadi bingkainya diserahkan ke niri lewat `platform::wants_desktop_frame`. niri hanya menerimanya bila `prefer-no-csd` aktif di pengaturannya.
+
 Server scrcpy (`assets/ponsel`, Apache 2.0, berkas asli rilis 4.0 dengan SHA-256 `84924bd5...3210f3a`) dikirim ke folder sementara ponsel dan berhenti saat sumbernya dihapus. Zionly hanya menerima gambar dan suara; kendali ponsel dimatikan.
 
 UxPlay berlisensi GPL, jadi tidak disertakan dan tidak ditautkan: pengguna memasangnya sendiri, dan Zionly menjalankannya sebagai program terpisah. `airplay.rs` memberinya berkas pengaturan lewat `UXPLAYRC` yang mengarahkan H.264 mentah dan suara PCM ke dua pipa bernama. H.264 dibuka oleh `h264.rs`, yang juga dipakai ponsel Android. Setiap iPhone memakai tiga port mulai 35100, ditambah mDNS di 5353/udp. uxplay-windows hanya mau berjalan satu, jadi di Windows hanya satu iPhone.

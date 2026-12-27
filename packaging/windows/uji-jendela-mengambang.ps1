@@ -55,7 +55,7 @@ $back = New-Object System.Windows.Forms.Form -Property @{
 $app = Start-Process $Exe -PassThru
 try {
   $chat = [IntPtr]::Zero
-  for ($i = 0; $i -lt 60 -and $chat -eq [IntPtr]::Zero; $i++) { Wait 1000; $chat = [Win]::FindWindow($null, 'Chat Zionly') }
+  for ($i = 0; $i -lt 60 -and $chat -eq [IntPtr]::Zero; $i++) { Wait 1000; $chat = [Win]::FindWindow([NullString]::Value, 'Chat Zionly') }
   if ($chat -eq [IntPtr]::Zero) { throw 'Jendela chat tidak terbuka' }
   Wait 3000
   $back.Show(); Wait 500

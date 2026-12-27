@@ -8,7 +8,10 @@ Perubahan yang belum dirilis ditulis paling atas dengan judul "Belum dirilis". S
 - Semua penggeser volume memakai persen dan bisa sampai 200%. Yang Anda dengar, hasil akhir, dan suara tiap gift punya volume sendiri.
 - Saat headphone, TWS, atau mikrofon terputus, Zionly memakai perangkat lain, lalu kembali saat tersambung lagi. Suara tidak lagi hilang saat mikrofon TWS dipakai.
 - Mikrofon dan suara komputer dipilih dari daftar terpisah.
-- Jendela chat mengambang tembus pandang di Wayland, terbuka kecil di niri, dan tetap berjalan saat jendela utama tertutup game.
+- Jendela chat mengambang tembus pandang di Wayland dan Windows, juga saat sedang dipakai, dan tetap berjalan saat jendela utama tertutup game.
+- Di niri, jendela chat mengambang terbuka kecil dan tidak lagi terisi warna fokus.
+- Menu menutup saat Anda klik di luarnya, termasuk di bilah atas jendela mengambang dan di aplikasi lain.
+- Kotak Dengarkan di hanya tampil saat ada suara yang sedang didengarkan.
 - Klik tembus ke game mati lagi setiap jendela mengambang dibuka, dan bisa dimatikan dari panel LIVE.
 - Tombol Buka TikTok membuka LIVE Producer. Sebelumnya yang terbuka halaman penonton.
 - Keterangan memori memisahkan Zionly dari FFmpeg dan peramban.

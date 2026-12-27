@@ -92,7 +92,7 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 | Kemampuan | Status | Catatan | Sumber |
 | --- | --- | --- | --- |
 | Panel chat, gift, pengikut, suka, penonton | Belum diuji | Diuji dengan data tiruan, belum dengan LIVE nyata | [2], [8] |
-| Jendela mengambang, tembus pandang, selalu di atas | Diuji | Di X11 dan sway, termasuk saat jendela utama tertutup. Wayland membatasi "selalu di atas". Tembus pandang di Windows belum dicoba | [2] |
+| Jendela mengambang, tembus pandang, selalu di atas | Diuji | Di niri, KWin, mutter, sway, X11, dan Windows Server, saat difokuskan maupun tidak. Hyprland belum dicoba. X11 tanpa kompositor tidak mengenal tembus pandang, jadi latarnya gelap. Wayland membatasi "selalu di atas" | [2] |
 | Susunan jendela mengambang: gabung, atas bawah, atau berdampingan | Diuji | Urutan, ukuran, dan bagian yang tampil bisa diatur | [2] |
 | Kartu khusus gift besar | Diuji | Batas koinnya bisa diatur | [2] |
 | Klik tembus ke game | Diuji | Di sway. Mati lagi setiap jendelanya dibuka ulang, dan bisa dimatikan dari panel LIVE | [2] |
