@@ -84,8 +84,14 @@ jobs:
           Get-ChildItem -Recurse -Filter aplikasi.log $env:APPDATA, $env:LOCALAPPDATA -ErrorAction SilentlyContinue | Get-Content
           if ($app.HasExited) { throw "Aplikasi berhenti sendiri dengan kode $($app.ExitCode)" }
           Stop-Process $app
+      - name: Uji jendela mengambang
+        shell: pwsh
+        timeout-minutes: 4
+        run: packaging/windows/uji-jendela-mengambang.ps1 target/release/zionly-live-studio.exe "$PWD/mengambang.png"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: layar-windows
-          path: layar.png
+          path: |
+            layar.png
+            mengambang.png

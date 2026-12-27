@@ -920,6 +920,12 @@ impl Project {
     pub fn scene(&self) -> &Scene {
         self.scenes.iter().find(|s| s.id == self.active).unwrap_or(&self.scenes[0])
     }
+    /// Apakah ada suara yang sedang diputar ulang ke headphone atau speaker pengguna.
+    pub fn listening(&self) -> bool {
+        self.settings.hear_effects
+            || self.audio.iter().any(|a| a.monitor)
+            || self.scene().items.iter().any(|i| i.visible && i.kind.has_sound() && i.monitored())
+    }
     pub fn scene_mut(&mut self) -> &mut Scene {
         let i = self.scenes.iter().position(|s| s.id == self.active).unwrap_or(0);
         &mut self.scenes[i]
@@ -1047,6 +1053,24 @@ mod tests {
         let n = p.scenes[0].items.len();
         let seen: Vec<_> = p.scenes[0].items[n - 2..].iter().map(|i| (i.muted, i.monitored())).collect();
         assert_eq!(seen, [(true, true), (false, true)]);
+    }
+
+    #[test]
+    fn listening_follows_what_can_be_heard() {
+        let mut p = Project::default();
+        p.scene_mut().items.clear();
+        assert!(!p.listening());
+        p.audio[0].monitor = true;
+        assert!(p.listening());
+        p.audio[0].monitor = false;
+        p.settings.hear_effects = true;
+        assert!(p.listening());
+        p.settings.hear_effects = false;
+        // Overlay dari tautan didengarkan sejak awal, tetapi tidak saat disembunyikan.
+        p.scene_mut().items.push(item(Kind::Web { url: "https://contoh.test".into(), width: 400, height: 300 }));
+        assert!(p.listening());
+        p.scene_mut().items[0].visible = false;
+        assert!(!p.listening());
     }
 
     #[test]

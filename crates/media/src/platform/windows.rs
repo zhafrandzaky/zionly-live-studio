@@ -82,6 +82,10 @@ pub fn is_wayland() -> bool {
     false
 }
 
+pub fn wants_desktop_frame() -> bool {
+    false
+}
+
 pub fn cameras() -> Vec<Choice> {
     let log = ffmpeg::stderr_of(&["-list_devices", "true", "-f", "dshow", "-i", "dummy"]);
     parse_dshow(&log)

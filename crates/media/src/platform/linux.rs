@@ -72,6 +72,36 @@ pub fn is_wayland() -> bool {
     std::env::var_os("WAYLAND_DISPLAY").is_some()
 }
 
+/// Apakah bingkai jendela tembus pandang harus diserahkan ke desktop.
+///
+/// niri mengisi seluruh bagian belakang jendela tanpa bingkai dengan warna fokusnya, sehingga latar yang tembus pandang
+/// menjadi putih atau biru. Untuk jendela yang menyerahkan bingkainya, niri hanya menggambar garis pinggir. Desktop lain
+/// akan menambahkan bilah judul, jadi ini khusus niri, dan hanya bila niri menawarkannya (`prefer-no-csd` aktif).
+pub fn wants_desktop_frame() -> bool {
+    std::env::var_os("NIRI_SOCKET").is_some() && offers_desktop_frame().unwrap_or(false)
+}
+
+fn offers_desktop_frame() -> Result<bool> {
+    use wayland_client::globals::{GlobalListContents, registry_queue_init};
+    use wayland_client::protocol::wl_registry;
+    use wayland_client::{Connection, Dispatch, QueueHandle};
+
+    struct Ignore;
+    impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Ignore {
+        fn event(
+            _: &mut Self,
+            _: &wl_registry::WlRegistry,
+            _: wl_registry::Event,
+            _: &GlobalListContents,
+            _: &Connection,
+            _: &QueueHandle<Self>,
+        ) {
+        }
+    }
+    let (globals, _) = registry_queue_init::<Ignore>(&Connection::connect_to_env()?)?;
+    Ok(globals.contents().with_list(|l| l.iter().any(|g| g.interface == "zxdg_decoration_manager_v1")))
+}
+
 pub fn cameras() -> Vec<Choice> {
     let mut v: Vec<_> = std::fs::read_dir("/sys/class/video4linux")
         .into_iter()

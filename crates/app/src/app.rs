@@ -80,6 +80,8 @@ pub struct App {
     rotated: (Id, Instant),
     /// Letak jendela chat mengambang selama aplikasi terbuka.
     pub float_at: Option<egui::Pos2>,
+    /// Bingkai jendela mengambang digambar desktop, bukan ditiadakan.
+    pub float_framed: bool,
     /// Kapan jendela mengambang dibuka, dalam detik sejak aplikasi berjalan.
     pub float_since: Option<f64>,
     /// Klik menembus jendela mengambang. Tidak disimpan, supaya jendela yang baru dibuka selalu bisa diklik.
@@ -194,6 +196,7 @@ impl App {
             replays: std::sync::mpsc::channel(),
             seen_event: 0,
             float_at: None,
+            float_framed: zionly_media::platform::wants_desktop_frame(),
             float_since: None,
             float_pass: false,
             test_gift: "Rose".into(),
@@ -753,6 +756,7 @@ impl eframe::App for Shell {
     }
 
     fn ui(&mut self, root: &mut Ui, _: &mut eframe::Frame) {
+        theme::close_menus_when_left(root.ctx());
         self.app.lock().ui(root);
         live_panel::floating(&self.app, root.ctx());
     }

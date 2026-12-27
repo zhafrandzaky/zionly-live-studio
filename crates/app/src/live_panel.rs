@@ -281,7 +281,7 @@ pub fn floating(shared: &Arc<Mutex<App>>, ctx: &egui::Context) {
         .with_inner_size(FLOAT_SIZE)
         .with_min_inner_size(min)
         .with_max_inner_size(max)
-        .with_decorations(false)
+        .with_decorations(app.float_framed)
         .with_transparent(true)
         .with_window_level(level(&c))
         .with_mouse_passthrough(app.float_pass);
@@ -310,22 +310,30 @@ fn float_window(app: &mut App, ui: &mut Ui, p: &mut Project) {
         ctx.send_viewport_cmd(ViewportCommand::MousePassthrough(true));
         return;
     }
+    theme::close_menus_when_left(&ctx);
     let (was_passing, was_level) = (app.float_pass, level(c));
     let mut wish = None;
     let fill = theme::BASE.gamma_multiply(c.float_opacity);
-    egui::CentralPanel::default().frame(egui::Frame::new().fill(fill).corner_radius(10).inner_margin(10)).show(ui, |ui| {
+    // Desktop yang menggambar bingkainya juga menentukan bentuk sudutnya.
+    let round = if app.float_framed { 0 } else { 10 };
+    egui::CentralPanel::default().frame(egui::Frame::new().fill(fill).corner_radius(round)).show(ui, |ui| {
         let feed = app.engine.feed.clone();
         let f = feed.lock();
         let skin = Skin { size: c.font_size, big_gift: c.big_gift, see_through: Some(c.float_opacity) };
-        let bar = egui::Frame::new().fill(skin.backing()).corner_radius(6).inner_margin(2);
+        // Alasnya sampai ke tepi jendela, supaya tidak ada celah di atas, kiri, dan kanan saat latarnya tembus pandang.
+        let top = egui::CornerRadius { nw: round, ne: round, ..Default::default() };
+        let bar = egui::Frame::new().fill(skin.backing()).corner_radius(top).inner_margin(egui::Margin::symmetric(10, 6));
         // Bilah atas menjadi pegangan untuk memindah jendela.
         let grip = bar.show(ui, |ui| float_bar(app, ui, c, &f.totals));
         let drag = ui.interact(grip.response.rect.with_max_x(grip.inner), ui.scope_id().with("geser"), egui::Sense::drag());
         if drag.drag_started() {
+            // Desktop mengambil alih tetikus, jadi egui tidak pernah melihat kliknya selesai.
+            egui::Popup::close_all(&ctx);
             ctx.send_viewport_cmd(ViewportCommand::StartDrag);
         }
         let mut layout = c.float_layout.clone();
-        wish = chat_view::arranged(ui, &f, c, &mut layout, skin, &Now::of(app, &c.records));
+        let body = egui::Frame::new().inner_margin(egui::Margin { left: 10, right: 10, top: 0, bottom: 10 });
+        body.show(ui, |ui| wish = chat_view::arranged(ui, &f, c, &mut layout, skin, &Now::of(app, &c.records)));
         c.float_layout = layout;
     });
     if app.float_pass != was_passing {

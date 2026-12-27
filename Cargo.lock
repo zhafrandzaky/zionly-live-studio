@@ -6730,6 +6730,7 @@ dependencies = [
  "serde_json",
  "sonora",
  "tempfile",
+ "wayland-client",
  "windows 0.62.2",
  "x11rb 0.14.0",
  "zionly-browser",

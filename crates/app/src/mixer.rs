@@ -140,10 +140,11 @@ pub fn listening_volume(app: &App, ui: &mut Ui, v: &mut f32) {
     volume(ui, v, tip);
 }
 
-/// Hasil akhir dan pilihan mendengarkan tetap terlihat selama lebarnya cukup, sedangkan kanal lainnya bisa digeser.
+/// Hasil akhir, dan Dengarkan di bila dipakai, tetap terlihat selama lebarnya cukup. Kanal lainnya bisa digeser.
 pub fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
-    let taken = 2.0 * (STRIP + 20.0 + ui.spacing().item_spacing.x);
-    let pinned = ui.available_width() > 2.0 * taken;
+    let one = STRIP + 20.0 + ui.spacing().item_spacing.x;
+    let taken = if p.listening() { 2.0 * one } else { one };
+    let pinned = ui.available_width() > taken + 2.0 * one;
     let width = ui.available_width() - if pinned { taken } else { 0.0 };
     ui.allocate_ui(Vec2::new(width, ui.available_height()), |ui| channels(app, ui, p, pinned));
     if pinned {
@@ -164,6 +165,9 @@ fn results(app: &mut App, ui: &mut Ui, p: &mut Project) {
         meter(ui, m, STRIP);
         volume(ui, &mut p.settings.master_volume, "Volume semua suara ke penonton dan rekaman");
     });
+    if !p.listening() {
+        return;
+    }
     strip(ui, |ui| {
         ui.horizontal(|ui| title(ui, Icon::Headphones, "Dengarkan di"));
         meter(ui, *app.engine.mixer.ears.lock(), STRIP);
