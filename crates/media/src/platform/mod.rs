@@ -1,6 +1,12 @@
 //! Bagian yang berbeda antara Linux dan Windows.
 #[cfg(target_os = "linux")]
+mod gpu_frame;
+#[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "linux")]
+mod pipewire;
+#[cfg(target_os = "linux")]
+mod pod;
 #[cfg(target_os = "linux")]
 mod v4l2_camera;
 #[cfg(target_os = "linux")]
@@ -11,14 +17,6 @@ mod shared_camera;
 mod windows;
 #[cfg(windows)]
 pub use {shared_camera::*, windows::*};
-
-/// Tangkapan portal desktop yang sedang berjalan. Keluarannya RGBA mentah berukuran tetap.
-pub struct Portal {
-    pub child: std::process::Child,
-    pub size: (usize, usize),
-    /// Sesi berbagi layar berakhir begitu nilai ini dibuang.
-    pub session: Box<dyn std::any::Any + Send>,
-}
 
 /// Perangkat, monitor, atau jendela yang bisa dipilih.
 #[derive(Clone, Debug, PartialEq)]

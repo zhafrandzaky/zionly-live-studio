@@ -29,10 +29,10 @@ Tambah entri di `ENCODERS` dalam `ffmpeg.rs`. Aplikasi mencobanya sungguhan saat
 ## Hal yang pernah menjebak
 
 - `ashpd` dengan fitur `tokio` gagal di Wayland dengan pesan "Connection support is lacking". Pakai `async-io`.
-- `pnmenc` di GStreamer ada di paket "bad" dan sering tidak terpasang. Tangkapan Wayland memakai RGBA mentah.
+- niri hanya memberi layar lewat memori GPU, dan menolak dengan "target not found" bila penerimanya tidak menawarkan modifier. Jangan kembali ke `pipewiresrc`, karena ia tidak bisa menawarkannya ke `videoconvert`.
+- Format PipeWire dirundingkan sekali per sambungan. Bila satu tawaran ditolak, buat stream baru dengan tawaran berikutnya.
 - Dua proses tidak bisa berbagi satu sambungan PipeWire. Minta `open_pipe_wire_remote` dua kali.
-- `gst-launch -v` mencetak format ke stdout, jadi jangan dipakai bersama `fdsink`.
-
+- Headset Bluetooth menghilang sekejap saat mikrofonnya dibuka, lalu kembali dengan nomor seri baru. Bandingkan nomor serinya, bukan namanya saja.
 - Semua sink di jalur UxPlay harus `async=false`. Tanpa itu, sink yang belum mendapat data menahan seluruh jalurnya dan tidak ada gambar.
 - Chrome berhenti menjawab `Page.captureScreenshot` bila jendelanya pendek dan halamannya diam. Jendelanya minimal 800x600, dan ukuran overlay diatur lewat `setDeviceMetricsOverride`.
 - `Page.enable` tidak dijawab selama navigasi tertahan di `Fetch.requestPaused`. Panggil sebelum menavigasi.

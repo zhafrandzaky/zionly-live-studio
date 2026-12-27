@@ -30,8 +30,12 @@ sonora = { version = "0.3", default-features = false }
 [target.'cfg(target_os = "linux")'.dependencies]
 # Tanpa fitur tokio: tokio menuntut runtime yang tidak dipakai di sini.
 ashpd = { version = "0.14", default-features = false, features = ["screencast", "async-io"] }
+# PipeWire dan EGL dimuat saat berjalan, supaya aplikasi tetap terbuka di komputer yang tidak memilikinya.
+glow = "0.17"
 libc.workspace = true
+libloading = "0.8"
 pollster = "0.4"
+wayland-client = "0.31"
 x11rb = { version = "0.14", features = ["randr"] }
 
 [target.'cfg(windows)'.dependencies]

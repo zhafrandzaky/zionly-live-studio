@@ -1,6 +1,7 @@
 use super::{Choice, args, choice};
 use crate::audio::{ChanBuf, Defaults};
 use crate::ffmpeg;
+use crate::frame::Frame;
 use anyhow::{Context, Result};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use parking_lot::Mutex;
@@ -10,12 +11,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use windows::Win32::Foundation::{ERROR_PIPE_CONNECTED, HANDLE, HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
-use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, HDC, HMONITOR};
+use windows::Win32::Graphics::Gdi::{BLACK_BRUSH, EnumDisplayMonitors, GetStockObject, HDC, HMONITOR, InvalidateRect};
 use windows::Win32::Storage::FileSystem::PIPE_ACCESS_INBOUND;
 use windows::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
 };
-use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowTextW, IsIconic, IsWindowVisible};
+use windows::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, GCLP_HBRBACKGROUND, GetWindowTextW, IsIconic, IsWindowVisible, SetClassLongPtrW,
+};
 use windows::core::{BOOL, HSTRING};
 use zionly_domain::model::{AudioDevice, Kind};
 
@@ -79,6 +82,24 @@ impl Pipe {
 
 pub fn is_wayland() -> bool {
     false
+}
+
+pub fn wants_desktop_frame() -> bool {
+    false
+}
+
+/// Menghapus isi lama di belakang semua jendela aplikasi ini.
+///
+/// Gambar aplikasi ditumpuk Windows di atas kanvas bawaan jendela, dan kanvas yang belum pernah diisi tampil putih di
+/// balik jendela yang tembus pandang. Hitam di kanvas itu berarti tembus pandang. Semua jendela memakai kelas yang sama,
+/// jadi cukup diatur dari salah satunya, sebelum yang lain dibuat.
+pub fn clear_behind_windows(window: isize) {
+    let window = HWND(window as *mut _);
+    // SAFETY: pegangan jendelanya milik aplikasi ini dan masih terbuka. Kuas bawaan sistem tidak perlu dilepas.
+    unsafe {
+        SetClassLongPtrW(window, GCLP_HBRBACKGROUND, GetStockObject(BLACK_BRUSH).0 as isize);
+        let _ = InvalidateRect(Some(window), None, true);
+    }
 }
 
 pub fn cameras() -> Vec<Choice> {
@@ -212,7 +233,11 @@ pub fn capture_args(kind: &Kind, fps: u32) -> Result<Vec<Vec<String>>> {
     })
 }
 
-pub fn portal_capture(_: u32) -> Result<super::Portal> {
+pub fn portal_capture(_: u32, _: &dyn Fn() -> bool, _: Arc<dyn Fn(Frame) + Send + Sync>) -> Result<()> {
+    anyhow::bail!("hanya untuk Linux dengan Wayland")
+}
+
+pub fn wayland_check() -> Result<String> {
     anyhow::bail!("hanya untuk Linux dengan Wayland")
 }
 
@@ -246,7 +271,9 @@ pub fn audio_outputs() -> Vec<Choice> {
 pub fn default_audio() -> Defaults {
     let host = cpal::default_host();
     let name = |d: Option<cpal::Device>| d.map(|d| device_name(&d)).filter(|n| !n.is_empty());
-    Defaults { mic: name(host.default_input_device()), output: name(host.default_output_device()) }
+    let inputs = host.input_devices().into_iter().flatten().map(|d| (device_name(&d), 0)).collect();
+    let outputs = host.output_devices().into_iter().flatten().map(|d| (device_name(&d), 0)).collect();
+    Defaults::new(name(host.default_input_device()), name(host.default_output_device()), inputs, outputs)
 }
 
 /// Nama perangkat keluaran di balik sebuah nama tangkapan.
@@ -361,7 +388,7 @@ pub struct Headphones {
 }
 
 impl Headphones {
-    pub fn open(device: &str) -> Result<Self> {
+    pub fn open(device: &str, _again: bool) -> Result<Self> {
         let device = device.to_owned();
         let ring = Arc::new(Mutex::new(VecDeque::new()));
         let (tx, rx) = crossbeam_channel::bounded::<()>(0);

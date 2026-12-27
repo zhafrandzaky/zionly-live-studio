@@ -27,7 +27,9 @@ Klik dengan `xdotool` dan potret dengan `import -window root`. Pakai `XDG_DATA_H
 
 ## Wayland tanpa layar
 
-Jalankan sway dengan `WLR_BACKENDS=headless WLR_RENDERER=pixman` di dalam `dbus-run-session`, bersama `pipewire`, `wireplumber`, dan `xdg-desktop-portal`. Portal wlr tidak bisa menangkap dari pixman, jadi untuk uji gambar pakai portal tiruan yang mengembalikan node dari `videotestsrc ! pipewiresink`.
+Jalankan sway dengan `WLR_BACKENDS=headless WLR_RENDERER=pixman` di dalam `dbus-run-session`, bersama `pipewire`, `wireplumber`, dan `xdg-desktop-portal`. Portal wlr tidak bisa menangkap dari pixman, jadi untuk uji gambar pakai portal tiruan yang mengembalikan node dari program yang membagikan gambar lewat PipeWire. Uji juga dengan node yang hanya menawarkan memori GPU, seperti niri. Pindahkan jendela utama ke ruang kerja lain (`swaymsg move container to workspace 2`) untuk memastikan jendela mengambang tetap hidup.
+
+Jendela tembus pandang diuji di lebih dari satu kompositor, karena masing-masing menggambar bingkai dan fokusnya sendiri. niri, mutter (`--nested`), dan KWin (`--x11-display`) bisa berjalan di dalam sway atau Xvfb. Periksa saat jendelanya difokuskan dan saat tidak. Untuk Windows ada `packaging/windows/uji-jendela-mengambang.ps1`, yang dijalankan alur Periksa.
 
 ## Server RTMP lokal
 

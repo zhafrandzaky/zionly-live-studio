@@ -21,7 +21,7 @@ mod theme;
 mod update;
 
 use eframe::egui;
-use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup};
+use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup, wgpu};
 use std::sync::Arc;
 use zionly_domain::model::{Project, data_dir};
 
@@ -62,6 +62,9 @@ fn main() -> eframe::Result {
             .with_app_id("id.zionly.LiveStudio")
             .with_inner_size([1360.0, 840.0])
             .with_min_inner_size([1040.0, 660.0])
+            // eframe menentukan dukungan tembus pandang semua jendela dari sini. Tanpa ini latar jendela chat
+            // mengambang menjadi hitam di Wayland dan Windows. Jendela utama tetap buram karena tertutup panelnya.
+            .with_transparent(true)
             .with_icon(icons::app_icon()),
         wgpu_options: graphics(),
         ..Default::default()
@@ -69,7 +72,10 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "Zionly Live Studio",
         options,
-        Box::new(move |cc| Ok(Box::new(app::App::new(cc, project, path, first_run, warning)))),
+        Box::new(move |cc| {
+            let app = app::App::new(cc, project, path, first_run, warning);
+            Ok(Box::new(app::Shell::new(app)))
+        }),
     )
 }
 
@@ -78,14 +84,44 @@ fn main() -> eframe::Result {
 fn graphics() -> WgpuConfiguration {
     let mut config = eframe::NativeOptions::default().wgpu_options;
     if let WgpuSetup::CreateNew(setup) = &mut config.wgpu_setup {
+        // Bawaannya, DirectX 12 menggambar langsung ke jendela dan membuang tembus pandangnya.
+        setup.instance_descriptor.backend_options.dx12.presentation_system = wgpu::Dx12SwapchainKind::DxgiFromVisual;
+        if cfg!(windows) {
+            setup.native_adapter_selector = Some(Arc::new(see_through_adapter));
+        }
         let wanted = setup.device_descriptor.clone();
         setup.device_descriptor = Arc::new(move |adapter| {
+            let info = adapter.get_info();
+            log::info!("kartu grafis: {} lewat {}", info.name, info.backend);
             let mut desc = wanted(adapter);
             desc.required_limits = desc.required_limits.or_worse_values_from(&adapter.limits());
             desc
         });
     }
     config
+}
+
+/// Di Windows, Vulkan dan OpenGL sering tidak bisa membuat jendela tembus pandang walau kartu grafisnya sama.
+fn see_through_adapter(all: &[wgpu::Adapter], surface: Option<&wgpu::Surface<'_>>) -> Result<wgpu::Adapter, String> {
+    use wgpu::{CompositeAlphaMode, DeviceType};
+    let order = |a: &&wgpu::Adapter| {
+        let kind = a.get_info().device_type;
+        let alpha = surface.is_none_or(|s| {
+            let modes = s.get_capabilities(a).alpha_modes;
+            modes.contains(&CompositeAlphaMode::PreMultiplied) || modes.contains(&CompositeAlphaMode::PostMultiplied)
+        });
+        let speed = match kind {
+            DeviceType::DiscreteGpu => 0,
+            DeviceType::IntegratedGpu => 1,
+            _ => 2,
+        };
+        (kind == DeviceType::Cpu, !alpha, speed)
+    };
+    all.iter()
+        .filter(|a| surface.is_none_or(|s| a.is_surface_supported(s)))
+        .min_by_key(order)
+        .cloned()
+        .ok_or_else(|| "Tidak ada kartu grafis yang bisa dipakai. Perbarui driver kartu grafis, lalu coba lagi.".into())
 }
 
 /// Mengembalikan proyek, apakah ini pertama kali dibuka, dan peringatan bila ada.
