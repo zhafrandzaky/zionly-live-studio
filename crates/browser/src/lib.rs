@@ -151,7 +151,7 @@ impl<'a> Browser<'a> {
         }
         let child = leash::spawn(c.arg("about:blank").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()))?;
         let mut guard = KillOnDrop(Some(child));
-        let end = Instant::now() + Duration::from_secs(20);
+        let started = Instant::now();
         let (port, path) = loop {
             anyhow::ensure!(!stop.load(Ordering::Relaxed), "dibatalkan");
             if let Ok(t) = std::fs::read_to_string(&port_file)
@@ -160,7 +160,10 @@ impl<'a> Browser<'a> {
             {
                 break (port, path.trim().to_owned());
             }
-            anyhow::ensure!(Instant::now() < end, "Peramban tidak mau mulai");
+            // Di komputer yang sibuk atau baru menyala, peramban bisa butuh lebih dari 20 detik. Selama prosesnya hidup, ditunggu.
+            let alive = guard.0.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None)));
+            let limit = Duration::from_secs(if alive { 60 } else { 20 });
+            anyhow::ensure!(started.elapsed() < limit, "Peramban tidak mau mulai");
             std::thread::sleep(Duration::from_millis(50));
         };
         let link = Link::open(port, &path, stop)?;

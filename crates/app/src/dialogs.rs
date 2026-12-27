@@ -505,6 +505,7 @@ fn ingredients(app: &mut App, ui: &mut Ui, p: &mut Project, found: Option<&Progr
         ui.add(TextEdit::singleline(&mut app.key).password(true).desired_width(400.0));
     });
     note(ui, "Stream key tidak disimpan. Jangan tunjukkan ke siapa pun.");
+    note(ui, "Judul dan topik mengikuti yang diisi di TikTok.");
     if p.settings.dual {
         ui.separator();
         let side = |o| if o == Orientation::Portrait { "potret" } else { "lanskap" };

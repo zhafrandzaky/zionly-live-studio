@@ -149,7 +149,7 @@ mod tests {
         draw(slot, &mut b, &tab, 30, &|| false)
     }
 
-    /// Menjalankan halaman uji sampai `enough` puas atau 40 detik habis.
+    /// Menjalankan halaman uji sampai `enough` puas. Batasnya lebih lama daripada waktu tunggu peramban untuk mulai.
     fn watch(show: fn(&Slot, &Page) -> Result<()>, body: &'static str, mut enough: impl FnMut(&Slot) -> bool) {
         if zionly_browser::find().is_none() {
             assert!(std::env::var_os("CI").is_none(), "uji otomatis wajib punya peramban");
@@ -175,7 +175,7 @@ mod tests {
         let slot = std::sync::Arc::new(Slot::default());
         let s = slot.clone();
         let t = std::thread::spawn(move || show(&s, &Page { url: &format!("http://{addr}/"), size: (200, 100) }));
-        let end = Instant::now() + Duration::from_secs(40);
+        let end = Instant::now() + Duration::from_secs(90);
         let mut seen = false;
         while Instant::now() < end && !seen && !t.is_finished() {
             seen = enough(&slot);
