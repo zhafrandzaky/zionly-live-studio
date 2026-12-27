@@ -66,8 +66,9 @@ fn corner(f: &Path) -> Vec<u8> {
         .stdout
 }
 
+/// Lebih panjang dari tes mana pun, supaya nada tidak habis lebih dulu saat FFmpeg lambat menyala.
 fn tone() -> std::sync::Arc<Vec<[f32; 2]>> {
-    std::sync::Arc::new((0..48000 * 8).map(|i| [(i as f32 * 440.0 * std::f32::consts::TAU / 48000.0).sin() * 0.3; 2]).collect())
+    std::sync::Arc::new((0..48000 * 60).map(|i| [(i as f32 * 440.0 * std::f32::consts::TAU / 48000.0).sin() * 0.3; 2]).collect())
 }
 
 #[test]
@@ -115,7 +116,12 @@ fn replay_keeps_only_the_last_seconds() {
     e.mixer.play(tone(), 1.0);
     let p = e.project.lock().clone();
     let r = Replay::start(config(&p, Orientation::Portrait), 4, e.sinks.clone(), e.mixer.clone()).unwrap();
-    std::thread::sleep(Duration::from_secs(9));
+    // Dihitung sejak potongan pertama jadi. Di mesin yang sibuk, menyalakan FFmpeg saja bisa beberapa detik.
+    let end = Instant::now() + Duration::from_secs(20);
+    while let Err(e) = r.saver()(&dir.path().join("pertama.mp4")) {
+        assert!(Instant::now() < end, "{e:#}");
+    }
+    std::thread::sleep(Duration::from_secs(8));
     let f = dir.path().join("ulang.mp4");
     r.saver()(&f).unwrap();
     let secs = |s| probe(&f, s, "duration")[0].parse::<f32>().unwrap();

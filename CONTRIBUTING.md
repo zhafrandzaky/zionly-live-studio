@@ -40,7 +40,7 @@ Baca dulu:
    cargo test --workspace
    ```
 
-5. Tulis perubahannya di [CHANGELOG.md](CHANGELOG.md), bagian "Belum dirilis", dengan bahasa untuk pengguna. Perubahan yang tidak terasa oleh pengguna tidak perlu ditulis.
+5. Tulis perubahannya di [CHANGELOG.md](CHANGELOG.md), bagian "Belum dirilis" di paling atas (buat bila belum ada), dengan bahasa untuk pengguna. Perubahan yang tidak terasa oleh pengguna tidak perlu ditulis.
 6. Buka pull request dan isi formulirnya. Perubahan tampilan disertai gambar sebelum dan sesudah.
 
 Jangan mengubah nomor versi. Nomor itu yang memicu rilis, jadi pengelola yang menaikkannya.

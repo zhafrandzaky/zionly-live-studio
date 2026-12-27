@@ -1,9 +1,12 @@
 # Catatan perubahan
 
-Bagian teratas menampung perubahan yang belum dirilis. Saat nomor versi dinaikkan, judulnya diganti dengan nomor itu, dan isinya menjadi catatan rilis di GitHub.
+Perubahan yang belum dirilis ditulis paling atas dengan judul "Belum dirilis". Saat nomor versi dinaikkan, judul itu diganti dengan nomornya, dan isinya menjadi catatan rilis di GitHub.
 
-## Belum dirilis
+## 0.5.0
 
+- Setiap overlay dari tautan, serta efek suara dan suara gift, punya kanal sendiri di mixer: volume, bisu, dan pantauan.
+- Speaker atau headphone untuk mendengarkan bisa dipilih, dan penonton tidak mendengar suaranya dua kali.
+- Daftar perangkat suara ikut berubah saat headphone dicolok atau dilepas.
 - Pemberitahuan di bilah atas bila ada versi baru, dengan tombol unduh. Bisa dimatikan di Pengaturan.
 - Kode Zionly sekarang berlisensi GPL-3.0. Lisensi semua komponen ikut di dalam paket.
 
