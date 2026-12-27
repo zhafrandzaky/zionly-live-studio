@@ -19,7 +19,7 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 | Login TikTok di dalam aplikasi | Dibatasi TikTok | Login hanya di jendela TikTok, untuk mengambil key dan mengatur penonton | [1] |
 | Ambil stream key dari halaman TikTok | Belum diuji | Membuka LIVE Producer. Diuji dengan halaman tiruan, belum dengan akun yang punya akses | [tiktok.md](tiktok.md) |
 | Isi server dan stream key sendiri | Diuji | Ke server RTMP lokal | [7] |
-| Judul dan topik LIVE | Belum diuji | Diisi di jendela Mulai LIVE, lalu diisikan ke halaman TikTok yang terbuka. Pilihan topik dibaca dari halaman itu. Lulus dengan halaman tiruan, belum dengan akun nyata. Bila halamannya tidak punya isian itu, Zionly mengatakannya | [1], [3], [tiktok.md](tiktok.md) |
+| Judul dan topik LIVE | Belum diuji | Diisi di jendela Mulai LIVE, lalu diisikan ke halaman TikTok yang terbuka. Pilihan topik dibaca dari halaman itu. Lulus dengan halaman tiruan, belum dengan akun nyata. Bila halamannya tidak punya isian itu, Zionly mengatakannya. Key yang diketik sendiri tidak membawa keduanya, dan jendela itu menjelaskannya | [1], [3], [tiktok.md](tiktok.md) |
 | Sampul LIVE | Dibatasi TikTok | Diisi di halaman TikTok | [1], [3] |
 | Impor susunan dari OBS Studio | Diuji | Dengan berkas buatan yang mengikuti format OBS, belum dengan koleksi nyata. Suara dan filter lain tidak ikut, dan itu disebutkan setelah impor | [3] |
 | Ringkasan setelah LIVE | Diuji | Durasi, penonton terbanyak, suka, pengikut, koin, frame hilang | [2] |

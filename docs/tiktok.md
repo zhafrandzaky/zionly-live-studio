@@ -26,6 +26,7 @@ TikTok tidak menyediakan cara resmi untuk mengirimnya dari aplikasi lain. Zionly
 - Status di jendela Mulai LIVE dibaca ulang dari halaman, jadi "terisi" berarti nilainya memang ada di sana.
 - Bila isiannya tidak ditemukan, Zionly mengatakannya, dan pengguna mengisinya langsung di jendela TikTok.
 - Zionly tidak menekan tombol mulai LIVE di halaman itu.
+- Stream key yang diketik sendiri tidak membawa judul dan topik. Keduanya dipilih di halaman TikTok sebelum key dibuat, jadi tombol Isi judul dan topik di TikTok membuka halaman yang sama dengan Buka TikTok dan butuh login akun pemilik key. Restream menulis bahwa [judul tidak bisa diubah setelah siaran dimulai](https://support.restream.io/en/articles/6721574-connect-tiktok-to-restream). Untuk topik belum ada sumber yang memastikannya.
 
 Risikonya sama dengan tombol Buka TikTok: bisa rusak saat halaman berubah, dan TikTok dapat menganggapnya otomasi yang tidak diizinkan.
 

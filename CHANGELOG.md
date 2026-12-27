@@ -2,6 +2,10 @@
 
 Perubahan yang belum dirilis ditulis paling atas dengan judul "Belum dirilis". Saat nomor versi dinaikkan, judul itu diganti dengan nomornya, dan isinya menjadi catatan rilis di GitHub.
 
+## Belum dirilis
+
+- Jendela Mulai LIVE menjelaskan bahwa stream key yang diketik sendiri tidak membawa judul dan topik. Tombol **Isi judul dan topik di TikTok** di bawahnya membuka LIVE Producer untuk mengisinya.
+
 ## 0.6.0
 
 Rilis umum pertama Zionly Live Studio, studio siaran langsung untuk Linux dan Windows. Daftar lengkap kemampuannya ada di [docs/fitur.md](https://github.com/zhafrandzaky/zionly-live-studio/blob/main/docs/fitur.md), dan cara memasangnya di [README](https://github.com/zhafrandzaky/zionly-live-studio#readme).

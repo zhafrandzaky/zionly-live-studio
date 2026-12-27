@@ -452,6 +452,40 @@ fn fate(ui: &mut Ui, name: &str, now: &Field, want: &str, busy: bool, found: Opt
     });
 }
 
+fn open_tiktok(app: &mut App, p: &Project, found: Option<&Progress>) {
+    match app.login.as_ref().filter(|l| l.is_open() && !l.is_hidden()) {
+        // Jendelanya sudah terbuka untuk mengatur penonton.
+        Some(l) if found == Some(&Progress::Visiting) => l.prepare_live(),
+        _ => app.login = Some(Session::open(data_dir().join("profil-tiktok"), wanted(p), app.login.take())),
+    }
+}
+
+/// Key yang diketik tidak membawa judul dan topik, jadi pengguna diarahkan mengisinya di TikTok.
+fn manual_details(app: &mut App, ui: &mut Ui, p: &Project, found: Option<&Progress>) {
+    if matches!(found, Some(Progress::Found(_))) {
+        return;
+    }
+    note(
+        ui,
+        "Key yang diketik sendiri hanya membawa gambar dan suara, tanpa judul dan topik. \
+         Isi keduanya di TikTok sebelum key dibuat, atau minta pemilik akunnya mengisi.",
+    );
+    let open = matches!(found, Some(Progress::Opening | Progress::Waiting | Progress::NotOffered));
+    let button = ui.add_enabled_ui(!open, |ui| icons::wide(ui, Icon::Globe, "Isi judul dan topik di TikTok", None, 0.0)).inner;
+    if button.clicked() {
+        open_tiktok(app, p, found);
+    }
+    note(
+        ui,
+        match found {
+            Some(Progress::Opening | Progress::Waiting) => "Lanjutkan di jendela TikTok. Pilih topiknya di bagian atas jendela ini.",
+            Some(Progress::NotOffered) => "TikTok tidak membuka LIVE Producer untuk akun ini. Pakai akun pemilik key.",
+            Some(Progress::Failed(_)) => "TikTok gagal dibuka. Penyebabnya tertulis di samping tombol Buka TikTok.",
+            _ => "Login dengan akun pemilik key. TikTok bisa memberi key baru, dan isian di atas akan diganti dengan key itu.",
+        },
+    );
+}
+
 /// Semua yang perlu diisi sebelum LIVE.
 fn ingredients(app: &mut App, ui: &mut Ui, p: &mut Project, found: Option<&Progress>) {
     details(app, ui, p, found);
@@ -465,11 +499,7 @@ fn ingredients(app: &mut App, ui: &mut Ui, p: &mut Project, found: Option<&Progr
                 app.login = None;
             }
         } else if icons::wide(ui, Icon::Key, "Buka TikTok", None, 0.0).clicked() {
-            match app.login.as_ref().filter(|l| l.is_open() && !l.is_hidden()) {
-                // Jendelanya sudah terbuka untuk mengatur penonton.
-                Some(l) if found == Some(&Progress::Visiting) => l.prepare_live(),
-                _ => app.login = Some(Session::open(data_dir().join("profil-tiktok"), wanted(p), app.login.take())),
-            }
+            open_tiktok(app, p, found);
         }
         let (text, color) = match found {
             None | Some(Progress::Closed | Progress::Visiting) => ("", theme::MUTED),
@@ -505,6 +535,7 @@ fn ingredients(app: &mut App, ui: &mut Ui, p: &mut Project, found: Option<&Progr
         ui.add(TextEdit::singleline(&mut app.key).password(true).desired_width(400.0));
     });
     note(ui, "Stream key tidak disimpan. Jangan tunjukkan ke siapa pun.");
+    manual_details(app, ui, p, found);
     if p.settings.dual {
         ui.separator();
         let side = |o| if o == Orientation::Portrait { "potret" } else { "lanskap" };

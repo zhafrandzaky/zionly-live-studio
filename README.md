@@ -93,7 +93,7 @@ TikTok harus memberi akun Anda akses LIVE dengan stream key. Zionly tidak bisa m
 
 1. Tekan **Mulai LIVE**, lalu isi judul dan topik.
 2. Tekan **Buka TikTok**. Zionly membuka [LIVE Producer](https://livecenter.tiktok.com/producer), halaman resmi TikTok, lalu Anda login di sana. Zionly mengisikan judul dan topik di halaman itu bila isiannya tersedia, dan menunjukkan mana yang benar-benar terisi. Setelah itu, mulai LIVE di sana. Bila TikTok memberi stream key, isiannya terisi sendiri. Cara ini tidak resmi dan bisa berhenti bekerja.
-3. Atau tempel alamat server dan stream key yang Anda punya. Cara ini selalu bisa dipakai.
+3. Atau tempel alamat server dan stream key yang Anda punya. Cara ini selalu bisa dipakai, tetapi judul dan topiknya harus diisi di TikTok sebelum key dibuat, karena key hanya membawa gambar dan suara.
 
 Sambungan chat dan gift juga tidak resmi. Baca risikonya di [docs/tiktok.md](docs/tiktok.md).
 
