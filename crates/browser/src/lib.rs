@@ -7,6 +7,7 @@ use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::net::TcpStream;
+use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -60,6 +61,8 @@ pub struct Options<'a> {
     pub profile: &'a Path,
     pub size: (u32, u32),
     pub mute: bool,
+    /// Tab dengan judul ini boleh direkam suaranya oleh tab lain di peramban yang sama.
+    pub recordable: Option<&'a str>,
 }
 
 #[derive(Debug, Clone)]
@@ -69,12 +72,32 @@ pub struct Event {
     pub session: Option<String>,
 }
 
-pub struct Browser<'a> {
-    child: Child,
+/// Satu sambungan ke peramban. Tiap thread memakai sambungannya sendiri supaya tidak saling menunggu.
+pub struct Link<'a> {
     ws: WebSocket<TcpStream>,
     next: u64,
     events: VecDeque<Event>,
     stop: &'a AtomicBool,
+}
+
+pub struct Browser<'a> {
+    child: Child,
+    link: Link<'a>,
+    port: u16,
+    path: String,
+}
+
+impl<'a> Deref for Browser<'a> {
+    type Target = Link<'a>;
+    fn deref(&self) -> &Link<'a> {
+        &self.link
+    }
+}
+
+impl DerefMut for Browser<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.link
+    }
 }
 
 impl Drop for Browser<'_> {
@@ -118,6 +141,9 @@ impl<'a> Browser<'a> {
         if opt.mute {
             c.arg("--mute-audio");
         }
+        if let Some(t) = opt.recordable {
+            c.arg(format!("--auto-select-tab-capture-source-by-title={t}"));
+        }
         #[cfg(target_os = "linux")]
         // SAFETY: geteuid tidak punya prasyarat. Chrome menolak jalan sebagai root dengan sandbox aktif.
         if unsafe { libc::geteuid() } == 0 {
@@ -137,21 +163,43 @@ impl<'a> Browser<'a> {
             anyhow::ensure!(Instant::now() < end, "Peramban tidak mau mulai");
             std::thread::sleep(Duration::from_millis(50));
         };
+        let link = Link::open(port, &path, stop)?;
+        let child = guard.0.take().context("proses peramban")?;
+        Ok(Self { child, link, port, path })
+    }
+
+    /// Sambungan tambahan untuk thread lain.
+    pub fn link(&self) -> Result<Link<'a>> {
+        Link::open(self.port, &self.path, self.link.stop)
+    }
+}
+
+impl<'a> Link<'a> {
+    fn open(port: u16, path: &str, stop: &'a AtomicBool) -> Result<Self> {
         let tcp = TcpStream::connect(("127.0.0.1", port))?;
         tcp.set_nodelay(true)?;
         let cfg = tungstenite::protocol::WebSocketConfig::default().max_message_size(Some(64 << 20)).max_frame_size(Some(64 << 20));
         let (ws, _) = tungstenite::client::client_with_config(format!("ws://127.0.0.1:{port}{path}"), tcp, Some(cfg))
             .map_err(|e| anyhow::anyhow!("peramban menolak sambungan: {e}"))?;
         ws.get_ref().set_read_timeout(Some(Duration::from_millis(100)))?;
-        let child = guard.0.take().context("proses peramban")?;
-        Ok(Self { child, ws, next: 0, events: VecDeque::new(), stop })
+        Ok(Self { ws, next: 0, events: VecDeque::new(), stop })
     }
 
     /// Tab pertama, siap diperintah. Mengembalikan id sesinya.
     pub fn first_page(&mut self) -> Result<String> {
         let t = self.call(None, "Target.getTargets", json!({}))?;
         let page = t["targetInfos"].as_array().and_then(|a| a.iter().find(|t| t["type"] == "page")).context("halaman tidak ada")?;
-        let s = self.call(None, "Target.attachToTarget", json!({"targetId": page["targetId"], "flatten": true}))?;
+        self.attach(&page["targetId"])
+    }
+
+    /// Tab baru di belakang tab yang sedang tampil. Mengembalikan id sesinya.
+    pub fn new_page(&mut self) -> Result<String> {
+        let t = self.call(None, "Target.createTarget", json!({"url": "about:blank", "background": true}))?;
+        self.attach(&t["targetId"])
+    }
+
+    fn attach(&mut self, target: &Value) -> Result<String> {
+        let s = self.call(None, "Target.attachToTarget", json!({"targetId": target, "flatten": true}))?;
         Ok(s["sessionId"].as_str().context("sesi peramban")?.to_owned())
     }
 
@@ -211,6 +259,10 @@ impl<'a> Browser<'a> {
                 self.events.pop_front();
             }
         }
+    }
+
+    pub fn stopped(&self) -> bool {
+        self.stop.load(Ordering::Relaxed)
     }
 
     pub fn discard_events(&mut self) {

@@ -309,7 +309,7 @@ impl<'a> Import<'a> {
             }
             "browser_source" if !flag(s, "is_local_file", false) => {
                 let (w, h) = self.native(src);
-                Kind::Web { url: text(s, "url").into(), width: w as u32, height: h as u32, mute: false }
+                Kind::Web { url: text(s, "url").into(), width: w as u32, height: h as u32 }
             }
             "dshow_input" | "v4l2_input" | "pipewire-camera-source" | "av_capture_input" => {
                 let device = self.camera(s);

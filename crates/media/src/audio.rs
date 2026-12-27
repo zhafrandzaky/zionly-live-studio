@@ -56,6 +56,10 @@ impl ChanBuf {
     pub fn waiting(&self) -> usize {
         self.ring.lock().0.len()
     }
+    #[cfg(test)]
+    pub fn drain(&self) -> Vec<Stereo> {
+        self.ring.lock().0.drain(..).collect()
+    }
     pub fn set_ended(&self) {
         self.ended.store(true, Ordering::Relaxed);
     }
@@ -100,14 +104,57 @@ pub struct Media {
     pub buf: Arc<ChanBuf>,
     pub volume: f32,
     pub muted: bool,
+    pub monitor: bool,
+}
+
+/// Efek suara dan suara gift, satu kanal bersama.
+pub struct Effects {
+    pub volume: f32,
+    pub muted: bool,
+    pub monitor: bool,
+}
+
+impl Default for Effects {
+    fn default() -> Self {
+        Self { volume: 1.0, muted: false, monitor: false }
+    }
 }
 
 #[derive(Default)]
 pub struct MixConfig {
     pub inputs: Vec<AudioInput>,
     pub media: Vec<Media>,
-    /// Efek suara juga diputar di headphone.
-    pub hear_effects: bool,
+    pub effects: Effects,
+    /// Perangkat untuk mendengarkan. Kosong berarti bawaan sistem.
+    pub headphones: String,
+}
+
+/// Perangkat bawaan sistem saat ini. `None` bila belum diketahui.
+#[derive(Default, Clone, PartialEq)]
+pub struct Defaults {
+    pub mic: Option<String>,
+    pub output: Option<String>,
+}
+
+impl Defaults {
+    fn of(&self, d: &AudioDevice) -> Option<&String> {
+        match d {
+            AudioDevice::Mic(n) if n == "default" => self.mic.as_ref(),
+            AudioDevice::Desktop(n) if n == "default" => self.output.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// Apakah kanal ini menangkap perangkat yang dipakai untuk mendengarkan.
+    fn captures(&self, d: &AudioDevice, headphones: &str) -> bool {
+        let AudioDevice::Desktop(d) = d else { return false };
+        let name = |n: &str| if n.is_empty() || n == "default" { None } else { Some(platform::output_of(n).to_owned()) };
+        match (name(d), name(headphones)) {
+            (None, None) => true,
+            (Some(a), Some(b)) => a == b,
+            (Some(a), None) | (None, Some(a)) => self.output.as_ref() == Some(&a),
+        }
+    }
 }
 
 /// Kanal level untuk efek suara.
@@ -127,6 +174,11 @@ pub struct Mixer {
     pub master: Mutex<f32>,
     /// Perangkat yang gagal dibuka.
     pub failed: Mutex<Vec<Id>>,
+    /// Kanal yang menangkap perangkat untuk mendengarkan, jadi sudah terdengar dengan sendirinya.
+    pub already_heard: Mutex<Vec<Id>>,
+    /// Perangkat untuk mendengarkan tidak bisa dibuka.
+    pub headphones_failed: AtomicBool,
+    defaults: Mutex<Defaults>,
     effects: Mutex<Vec<Playing>>,
     sinks: Mutex<Vec<Sink>>,
     stop: AtomicBool,
@@ -167,6 +219,8 @@ impl Echo {
 
 struct Channel {
     device: AudioDevice,
+    /// Perangkat bawaan yang sebenarnya terbuka, untuk mengetahui saat sistem menggantinya.
+    real: Option<String>,
     buf: Arc<ChanBuf>,
     #[allow(dead_code)]
     handle: Box<dyn std::any::Any>,
@@ -186,12 +240,48 @@ fn open(device: &AudioDevice) -> Channel {
             Box::new(())
         }
     };
-    Channel { device: device.clone(), buf, handle, opened: Instant::now(), echo: None, denoise: None, delay: VecDeque::new() }
+    Channel { device: device.clone(), real: None, buf, handle, opened: Instant::now(), echo: None, denoise: None, delay: VecDeque::new() }
+}
+
+impl Channel {
+    /// Membuka ulang bila perangkatnya hilang, atau bila sistem pindah ke bawaan lain, misalnya saat headphone dicolok.
+    fn keep_open(&mut self, defaults: &Defaults) {
+        let now = defaults.of(&self.device);
+        let moved = self.real.is_some() && now.is_some() && self.real.as_ref() != now;
+        if moved || self.buf.ended() && self.opened.elapsed() > Duration::from_secs(3) {
+            *self = open(&self.device);
+        }
+        if let Some(n) = now {
+            self.real = Some(n.clone());
+        }
+    }
+}
+
+/// Tujuan suara tiap kanal: siaran, headphone, atau keduanya.
+struct Route {
+    mix: [Stereo; BLOCK],
+    ears: [Stereo; BLOCK],
+    monitoring: bool,
+    /// Suara di headphone kembali ke siaran lewat kanal Suara komputer.
+    returns: bool,
+}
+
+impl Route {
+    fn send(&mut self, b: &[Stereo; BLOCK], monitored: bool) {
+        if monitored {
+            self.monitoring = true;
+            add(&mut self.ears, b);
+        }
+        // Yang akan kembali lewat Suara komputer tidak dikirim langsung, supaya penonton tidak mendengarnya dua kali.
+        if !(monitored && self.returns) {
+            add(&mut self.mix, b);
+        }
+    }
 }
 
 /// Peredam gema, mono, peredam bising, dan penundaan untuk satu blok. `speaker` adalah suara komputer pada saat yang sama.
-fn process(ch: &mut Channel, cfg: &AudioInput, b: &mut [Stereo; BLOCK], speaker: &[Stereo; BLOCK]) {
-    if cfg.no_echo {
+fn process(ch: &mut Channel, cfg: &AudioInput, b: &mut [Stereo; BLOCK], speaker: Option<&[Stereo; BLOCK]>) {
+    if let (true, Some(speaker)) = (cfg.no_echo, speaker) {
         ch.echo.get_or_insert_with(|| Box::new(Echo::new())).run(b, speaker);
     } else {
         ch.echo = None;
@@ -254,7 +344,18 @@ impl Mixer {
         let m = Arc::new(Self::default());
         let t = m.clone();
         std::thread::Builder::new().name("mixer".into()).spawn(move || t.run()).expect("thread mixer");
+        let t = m.clone();
+        std::thread::Builder::new().name("perangkat suara".into()).spawn(move || t.follow_defaults()).expect("thread perangkat");
         m
+    }
+
+    /// Mencatat perangkat bawaan sistem tiap tiga detik.
+    fn follow_defaults(&self) {
+        while !self.stop.load(Ordering::Relaxed) {
+            let now = platform::default_audio();
+            *self.defaults.lock() = now;
+            std::thread::park_timeout(Duration::from_secs(3));
+        }
     }
     pub fn play(&self, pcm: Arc<Vec<[f32; 2]>>, volume: f32) {
         let mut e = self.effects.lock();
@@ -280,7 +381,8 @@ impl Mixer {
         // Suara komputer untuk peredam gema, bila pengguna tidak memasukkannya ke mixer.
         let mut speaker: Option<Channel> = None;
         let mut limiter = Limiter(1.0);
-        let mut monitor: Option<platform::Headphones> = None;
+        // Headphone yang sedang terbuka, beserta nama pilihan dan perangkat bawaan saat dibuka.
+        let mut monitor: Option<(platform::Headphones, String, Option<String>)> = None;
         let mut monitor_retry = Instant::now();
         let mut start = Instant::now();
         let mut n: u64 = 0;
@@ -296,13 +398,18 @@ impl Mixer {
             }
             n += 1;
 
-            let mut mix = [[0.0f32; 2]; BLOCK];
-            let mut ears = [[0.0f32; 2]; BLOCK];
+            let mut out = Route { mix: [[0.0; 2]; BLOCK], ears: [[0.0; 2]; BLOCK], monitoring: false, returns: false };
             let mut levels = vec![];
             let mut failed = vec![];
-            let mut monitoring = false;
+            let defaults = self.defaults.lock().clone();
+            let headphones;
             {
                 let cfg = self.config.lock();
+                headphones = cfg.headphones.clone();
+                let already: Vec<Id> = cfg.inputs.iter().filter(|i| defaults.captures(&i.device, &headphones)).map(|i| i.id).collect();
+                let opened = |i: &AudioInput| chans.get(&i.id).is_some_and(|c| !c.buf.ended());
+                out.returns =
+                    monitor.is_some() && cfg.inputs.iter().any(|i| already.contains(&i.id) && !i.muted && i.volume > 0.0 && opened(i));
                 chans.retain(|id, c| cfg.inputs.iter().any(|i| i.id == *id && i.device == c.device));
                 let default = AudioDevice::Desktop("default".into());
                 let wants_speaker = cfg.inputs.iter().any(|i| i.no_echo);
@@ -310,9 +417,7 @@ impl Mixer {
                 let mut heard = [[0.0; 2]; BLOCK];
                 if wants_speaker && own.is_none() {
                     let ch = speaker.get_or_insert_with(|| open(&default));
-                    if ch.buf.ended() && ch.opened.elapsed() > Duration::from_secs(3) {
-                        *ch = open(&default);
-                    }
+                    ch.keep_open(&defaults);
                     ch.buf.pop(&mut heard);
                 } else {
                     speaker = None;
@@ -323,32 +428,36 @@ impl Mixer {
                     let ch = chans.entry(i.id).or_insert_with(|| open(&i.device));
                     if ch.buf.ended() {
                         failed.push(i.id);
-                        if ch.opened.elapsed() > Duration::from_secs(3) {
-                            *ch = open(&i.device);
-                        }
                     }
+                    ch.keep_open(&defaults);
                     let mut b = [[0.0; 2]; BLOCK];
                     ch.buf.pop(&mut b);
                     if Some(i.id) == own {
                         heard = b;
                     }
-                    process(ch, i, &mut b, &heard);
-                    b.iter_mut().flatten().for_each(|s| *s *= i.volume);
-                    levels.push((i.id, if i.muted { 0.0 } else { peak(&b) }));
-                    if i.monitor {
-                        monitoring = true;
-                        add(&mut ears, &b);
-                    }
-                    if !i.muted {
-                        add(&mut mix, &b);
-                    }
+                    let monitored = i.monitor && !already.contains(&i.id);
+                    // Mikrofon yang didengarkan sendiri ada di suara speaker, jadi peredam gema akan ikut membuangnya.
+                    let hears_itself = monitored && defaults.captures(&default, &headphones);
+                    process(ch, i, &mut b, (!hears_itself).then_some(&heard));
+                    b.iter_mut().flatten().for_each(|s| *s *= if i.muted { 0.0 } else { i.volume });
+                    levels.push((i.id, peak(&b)));
+                    out.send(&b, monitored);
                 }
+                // Dua sumber bisa berbagi satu tangkapan, misalnya overlay yang sama. Suaranya diambil sekali saja.
+                let mut taken: Vec<(&Arc<ChanBuf>, [Stereo; BLOCK])> = vec![];
                 for m in &cfg.media {
-                    let mut b = [[0.0; 2]; BLOCK];
-                    m.buf.pop(&mut b);
+                    let mut b = match taken.iter().find(|t| Arc::ptr_eq(t.0, &m.buf)) {
+                        Some(t) => t.1,
+                        None => {
+                            let mut b = [[0.0; 2]; BLOCK];
+                            m.buf.pop(&mut b);
+                            taken.push((&m.buf, b));
+                            b
+                        }
+                    };
                     b.iter_mut().flatten().for_each(|s| *s *= if m.muted { 0.0 } else { m.volume });
                     levels.push((m.id, peak(&b)));
-                    add(&mut mix, &b);
+                    out.send(&b, m.monitor);
                 }
                 let mut b = [[0.0; 2]; BLOCK];
                 self.effects.lock().retain_mut(|p| {
@@ -359,25 +468,41 @@ impl Mixer {
                     p.pos = (p.pos + BLOCK).min(p.pcm.len());
                     p.pos < p.pcm.len()
                 });
+                b.iter_mut().flatten().for_each(|s| *s *= if cfg.effects.muted { 0.0 } else { cfg.effects.volume });
                 levels.push((EFFECTS, peak(&b)));
-                add(&mut mix, &b);
-                if cfg.hear_effects {
-                    monitoring = true;
-                    add(&mut ears, &b);
-                }
+                out.send(&b, cfg.effects.monitor);
+                *self.already_heard.lock() = already;
             }
+            let Route { mut mix, ears, monitoring, .. } = out;
             limiter.run(&mut mix);
 
+            let moved = |real: &Option<String>| headphones.is_empty() && real.is_some() && *real != defaults.output;
+            if !monitoring || monitor.as_ref().is_some_and(|m| m.1 != headphones || moved(&m.2)) {
+                monitor = None;
+                monitor_retry = Instant::now();
+                self.headphones_failed.store(false, Ordering::Relaxed);
+            }
             if monitoring && monitor.is_none() && Instant::now() >= monitor_retry {
-                monitor = platform::Headphones::open().map_err(|e| log::warn!("pemantauan: {e:#}")).ok();
+                match platform::Headphones::open(&headphones) {
+                    Ok(h) => monitor = Some((h, headphones.clone(), defaults.output.clone())),
+                    Err(e) => {
+                        log::warn!("pemantauan: {e:#}");
+                        self.headphones_failed.store(true, Ordering::Relaxed);
+                    }
+                }
                 monitor_retry = Instant::now() + Duration::from_secs(3);
             }
-            if !monitoring {
-                monitor = None;
-            } else if let Some(m) = &mut monitor {
+            if let Some((m, _, real)) = &mut monitor {
                 m.play(&ears);
-                if n.is_multiple_of(100) && !m.alive() {
-                    monitor = None;
+                if real.is_none() {
+                    real.clone_from(&defaults.output);
+                }
+                if n.is_multiple_of(100) {
+                    let alive = m.alive();
+                    self.headphones_failed.store(!alive, Ordering::Relaxed);
+                    if !alive {
+                        monitor = None;
+                    }
                 }
             }
 
@@ -449,6 +574,7 @@ mod tests {
         let device = AudioDevice::Mic("uji".into());
         let c = Channel {
             device: device.clone(),
+            real: None,
             buf: Arc::default(),
             handle: Box::new(()),
             opened: Instant::now(),
@@ -472,12 +598,41 @@ mod tests {
     }
 
     #[test]
+    fn knows_when_the_headphone_is_captured() {
+        let known = Defaults { mic: None, output: Some("speaker".into()) };
+        let desktop = |n: &str| AudioDevice::Desktop(n.into());
+        for (device, headphones, same) in [
+            (desktop("default"), "", true),
+            (desktop("default"), "speaker", true),
+            (desktop("default"), "headphone", false),
+            (desktop("headphone"), "headphone", true),
+            (desktop("headphone"), "", false),
+            (AudioDevice::Mic("default".into()), "", false),
+        ] {
+            assert_eq!(known.captures(&device, headphones), same, "{device:?} {headphones}");
+        }
+        assert!(!Defaults::default().captures(&desktop("default"), "headphone"), "belum diketahui");
+    }
+
+    #[test]
+    fn viewers_hear_each_channel_once() {
+        let b = [[0.5; 2]; BLOCK];
+        for (monitored, returns, viewers, ears) in
+            [(false, false, 0.5, 0.0), (false, true, 0.5, 0.0), (true, false, 0.5, 0.5), (true, true, 0.0, 0.5)]
+        {
+            let mut r = Route { mix: [[0.0; 2]; BLOCK], ears: [[0.0; 2]; BLOCK], monitoring: false, returns };
+            r.send(&b, monitored);
+            assert_eq!((r.mix[0][0], r.ears[0][0], r.monitoring), (viewers, ears, monitored));
+        }
+    }
+
+    #[test]
     fn delay_shifts_by_exact_samples() {
         let (mut c, mut i) = chan();
         i.delay_ms = 5;
         let mut b = [[0.0; 2]; BLOCK];
         b[0] = [1.0; 2];
-        process(&mut c, &i, &mut b, &[[0.0; 2]; BLOCK]);
+        process(&mut c, &i, &mut b, Some(&[[0.0; 2]; BLOCK]));
         assert_eq!(b.iter().position(|s| s[0] == 1.0), Some(240));
     }
 
@@ -486,7 +641,7 @@ mod tests {
         let (mut c, mut i) = chan();
         i.mono = true;
         let mut b = [[1.0, 0.0]; BLOCK];
-        process(&mut c, &i, &mut b, &[[0.0; 2]; BLOCK]);
+        process(&mut c, &i, &mut b, Some(&[[0.0; 2]; BLOCK]));
         assert_eq!(b[9], [0.5, 0.5]);
     }
 
@@ -504,7 +659,7 @@ mod tests {
             }
             let e = |b: &[Stereo]| b.iter().map(|s| s[0] * s[0]).sum::<f32>();
             let raw = e(&b);
-            process(&mut c, &i, &mut b, &[[0.0; 2]; BLOCK]);
+            process(&mut c, &i, &mut b, Some(&[[0.0; 2]; BLOCK]));
             if n > 100 {
                 before += raw;
                 after += e(&b);
@@ -543,7 +698,7 @@ mod tests {
                 *s = [air.pop_front().unwrap() * 0.4 + v; 2];
             }
             let raw = power(&b);
-            process(&mut c, &i, &mut b, &speaker);
+            process(&mut c, &i, &mut b, Some(&speaker));
             match n {
                 500..800 => (echo, left) = (echo + raw, left + power(&b)),
                 900.. => (voice, kept) = (voice + raw, kept + power(&b)),

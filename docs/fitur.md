@@ -56,7 +56,7 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 | Game layar penuh eksklusif | Belum diuji | Lewat sumber Layar, yang di Windows memakai Desktop Duplication, atau mode borderless. Zionly tidak menyusup ke proses game, karena bisa dianggap curang oleh anti-cheat | [4] |
 | Gambar dan video, ulang, suara | Diuji | Tes otomatis | [1] |
 | Teks, warna, gradasi | Diuji | | [1] |
-| Halaman web dan overlay lewat tautan | Diuji | Tes otomatis dengan Chrome | [1], [4] |
+| Halaman web dan overlay lewat tautan | Diuji | Tes otomatis dengan Chrome. Latar transparan, animasi, dan suara di kanal mixer sendiri. Tautan Saweria asli belum dicoba | [1], [4] |
 | Layar, suara, dan kamera ponsel Android lewat USB atau Wi-Fi | Belum diuji | Butuh `adb` dan Debugging USB. Sampai 1920 piksel dan 60 fps. Tersambung sendiri saat dicolok; Wi-Fi disiapkan sekali lewat kabel atau kode. Kamera butuh Android 12, suara Android 11. Lulus tes otomatis dengan ponsel tiruan di FFmpeg 4.2, 6.1, dan 9.1, belum dengan ponsel sungguhan | [1], [4] |
 | Kamera jaringan: RTSP, HTTP, RTMP, SRT | Diuji | Untuk kamera IP dan aplikasi kamera di Android atau iPhone. Tes otomatis lewat HTTP | [4] |
 | Layar dan suara iPhone atau iPad | Belum diuji | Lewat AirPlay dengan UxPlay yang dipasang pengguna. Bisa di Wi-Fi yang sama, atau lewat kabel dengan Hotspot Pribadi. Jalur gambarnya lulus dengan kode UxPlay 1.68 dan 1.73 dan video uji, belum dengan iPhone sungguhan. Di Windows, uxplay-windows 2.0.0 berjalan dengan pengaturan Zionly di GitHub Actions | [1], [4], [UxPlay](https://github.com/FDH2/UxPlay) |
@@ -78,7 +78,10 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 | --- | --- | --- | --- |
 | Mikrofon dan suara komputer, volume, bisu, level | Diuji | Dengan PulseAudio | [1], [4] |
 | Peredam bising | Diuji | Tes otomatis | [4] |
-| Mono, tunda, pantauan headphone | Belum diuji | Perhitungannya ada di tes otomatis | [4] |
+| Volume, bisu, dan pantauan sendiri untuk video, ponsel, overlay, serta efek dan gift | Diuji | Dengan PulseAudio | [1], [4] |
+| Pilih speaker atau headphone untuk mendengarkan | Diuji | Dengan PulseAudio: penonton tetap mendengar sekali saat Suara komputer juga aktif. Di Windows belum dicoba dengan perangkat sungguhan | [4] |
+| Daftar perangkat ikut berubah saat dicolok atau dilepas | Diuji | Dengan perangkat tiruan di PulseAudio | [4] |
+| Mono dan tunda | Belum diuji | Perhitungannya ada di tes otomatis | [4] |
 | Efek suara sendiri | Diuji | Tes otomatis | [3] |
 | Peredam gema | Diuji | Tes otomatis dengan suara tiruan, belum dengan speaker dan mikrofon | [4] |
 

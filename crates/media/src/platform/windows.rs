@@ -1,5 +1,5 @@
 use super::{Choice, args, choice};
-use crate::audio::ChanBuf;
+use crate::audio::{ChanBuf, Defaults};
 use crate::ffmpeg;
 use anyhow::{Context, Result};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -7,7 +7,7 @@ use parking_lot::Mutex;
 use std::collections::VecDeque;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use windows::Win32::Foundation::{ERROR_PIPE_CONNECTED, HANDLE, HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, HDC, HMONITOR};
@@ -237,6 +237,23 @@ pub fn audio_devices() -> Vec<(AudioDevice, String)> {
     v
 }
 
+/// Speaker dan headphone yang tersedia.
+pub fn audio_outputs() -> Vec<Choice> {
+    let all = cpal::default_host().output_devices().into_iter().flatten();
+    all.map(|d| device_name(&d)).map(|n| choice(n.clone(), n)).collect()
+}
+
+pub fn default_audio() -> Defaults {
+    let host = cpal::default_host();
+    let name = |d: Option<cpal::Device>| d.map(|d| device_name(&d)).filter(|n| !n.is_empty());
+    Defaults { mic: name(host.default_input_device()), output: name(host.default_output_device()) }
+}
+
+/// Nama perangkat keluaran di balik sebuah nama tangkapan.
+pub fn output_of(capture: &str) -> &str {
+    capture
+}
+
 /// Menahan thread perekam selama masih hidup.
 pub struct AudioHandle(#[allow(dead_code)] crossbeam_channel::Sender<()>);
 
@@ -340,20 +357,23 @@ impl Resampler {
 pub struct Headphones {
     _keep: crossbeam_channel::Sender<()>,
     ring: Arc<Mutex<VecDeque<[f32; 2]>>>,
+    lost: Arc<AtomicBool>,
 }
 
 impl Headphones {
-    pub fn open() -> Result<Self> {
+    pub fn open(device: &str) -> Result<Self> {
+        let device = device.to_owned();
         let ring = Arc::new(Mutex::new(VecDeque::new()));
         let (tx, rx) = crossbeam_channel::bounded::<()>(0);
-        let r = ring.clone();
-        std::thread::spawn(move || match open_output(r) {
+        let lost = Arc::new(AtomicBool::new(false));
+        let (r, l) = (ring.clone(), lost.clone());
+        std::thread::spawn(move || match open_output(&device, r, l) {
             Ok(_s) => {
                 let _ = rx.recv();
             }
             Err(e) => log::warn!("pemantauan audio: {e:#}"),
         });
-        Ok(Self { _keep: tx, ring })
+        Ok(Self { _keep: tx, ring, lost })
     }
     pub fn play(&mut self, block: &[[f32; 2]]) {
         let mut r = self.ring.lock();
@@ -363,12 +383,14 @@ impl Headphones {
         }
     }
     pub fn alive(&mut self) -> bool {
-        Arc::strong_count(&self.ring) > 1
+        Arc::strong_count(&self.ring) > 1 && !self.lost.load(Ordering::Relaxed)
     }
 }
 
-fn open_output(ring: Arc<Mutex<VecDeque<[f32; 2]>>>) -> Result<cpal::Stream> {
-    let dev = cpal::default_host().default_output_device().context("tidak ada keluaran suara")?;
+fn open_output(device: &str, ring: Arc<Mutex<VecDeque<[f32; 2]>>>, lost: Arc<AtomicBool>) -> Result<cpal::Stream> {
+    let host = cpal::default_host();
+    let dev = if device.is_empty() { host.default_output_device() } else { host.output_devices()?.find(|d| device_name(d) == device) };
+    let dev = dev.context("tidak ada keluaran suara")?;
     let cfg = dev.default_output_config()?;
     anyhow::ensure!(cfg.sample_format() == cpal::SampleFormat::F32, "format keluaran belum didukung");
     let ch = cfg.channels() as usize;
@@ -388,7 +410,12 @@ fn open_output(ring: Arc<Mutex<VecDeque<[f32; 2]>>>) -> Result<cpal::Stream> {
                 f[(ch > 1) as usize] = s[1];
             }
         },
-        |e| log::warn!("pemantauan audio: {e}"),
+        move |e: cpal::Error| {
+            log::warn!("pemantauan audio: {e}");
+            if matches!(e.kind(), cpal::ErrorKind::DeviceNotAvailable | cpal::ErrorKind::StreamInvalidated) {
+                lost.store(true, Ordering::Relaxed);
+            }
+        },
         None,
     )?;
     stream.play()?;

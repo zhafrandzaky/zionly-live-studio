@@ -34,6 +34,8 @@ Tambah entri di `ENCODERS` dalam `ffmpeg.rs`. Aplikasi mencobanya sungguhan saat
 - `gst-launch -v` mencetak format ke stdout, jadi jangan dipakai bersama `fdsink`.
 
 - Semua sink di jalur UxPlay harus `async=false`. Tanpa itu, sink yang belum mendapat data menahan seluruh jalurnya dan tidak ada gambar.
+- Chrome berhenti menjawab `Page.captureScreenshot` bila jendelanya pendek dan halamannya diam. Jendelanya minimal 800x600, dan ukuran overlay diatur lewat `setDeviceMetricsOverride`.
+- `Page.enable` tidak dijawab selama navigasi tertahan di `Fetch.requestPaused`. Panggil sebelum menavigasi.
 - Server scrcpy hanya menerima `video_bit_rate` berupa angka. Akhiran seperti `16M` ditolak.
 
 ## Ukur sebelum dan sesudah

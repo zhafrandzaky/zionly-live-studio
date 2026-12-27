@@ -3,7 +3,8 @@ use crate::app::App;
 use crate::dialogs::Dialog;
 use crate::icons::{self, Icon};
 use crate::{templates, theme};
-use eframe::egui::{self, Rect, RichText, ScrollArea, Sense, Slider, Ui, Vec2};
+use eframe::egui::{self, ComboBox, Rect, RichText, ScrollArea, Sense, Slider, Ui, Vec2};
+use std::sync::atomic::Ordering;
 use zionly_domain::model::*;
 use zionly_media::audio::{EFFECTS, from_db, to_db};
 
@@ -47,41 +48,84 @@ fn title(ui: &mut Ui, icon: Icon, name: &str) {
     ui.add(egui::Label::new(RichText::new(name).font(theme::bold(13.0))).truncate());
 }
 
+/// Tombol bisu dan dengarkan. `heard` berarti suaranya sudah terdengar tanpa diputar ulang.
+fn switches(ui: &mut Ui, (on, off): (Icon, Icon), muted: &mut bool, monitor: &mut bool, heard: bool) {
+    let (icon, tip, color) = if *muted { (off, "Bunyikan", theme::LIVE) } else { (on, "Bisukan", theme::TEXT) };
+    if icons::tinted(ui, icon, tip, color, *muted).clicked() {
+        *muted = !*muted;
+    }
+    if heard {
+        ui.add_enabled_ui(false, |ui| {
+            icons::tinted(ui, Icon::Headphones, "Dengarkan di headphone", theme::MUTED, false)
+                .on_disabled_hover_text("Sudah terdengar di perangkat yang Anda pakai mendengarkan");
+        });
+    } else if icons::toggle(ui, Icon::Headphones, "Dengarkan di headphone", *monitor).clicked() {
+        *monitor = !*monitor;
+    }
+}
+
+const SPEAKER: (Icon, Icon) = (Icon::Speaker, Icon::SpeakerOff);
+
+fn trouble(ui: &mut Ui, text: &str, why: &str) {
+    ui.add(egui::Label::new(RichText::new(text).size(12.0).color(theme::LIVE)).truncate()).on_hover_text(why);
+}
+
+/// Pilihan speaker atau headphone untuk mendengarkan. Daftarnya mengikuti perangkat yang sedang terpasang.
+pub fn headphones(app: &mut App, ui: &mut Ui, chosen: &mut String, width: f32) {
+    const DEFAULT: &str = "Bawaan sistem";
+    let list = app.devices.lock().outputs.clone();
+    let name = match list.iter().find(|c| c.id == *chosen) {
+        _ if chosen.is_empty() => DEFAULT,
+        Some(c) => &c.name,
+        None => "Tidak terpasang",
+    };
+    let failed = app.engine.mixer.headphones_failed.load(Ordering::Relaxed);
+    let text = RichText::new(name).color(if failed || name == "Tidak terpasang" { theme::LIVE } else { theme::TEXT });
+    let r = ComboBox::from_id_salt("dengarkan-di").selected_text(text).width(width).height(300.0).truncate().show_ui(ui, |ui| {
+        ui.selectable_value(chosen, String::new(), DEFAULT);
+        for c in &list {
+            ui.selectable_value(chosen, c.id.clone(), &c.name);
+        }
+    });
+    if r.inner.is_some() {
+        app.find_audio(ui.ctx());
+    }
+    r.response.on_hover_text(if failed {
+        "Perangkat ini tidak bisa dibuka. Periksa sambungannya atau pilih yang lain."
+    } else {
+        "Speaker atau headphone untuk mendengarkan suara dari Zionly"
+    });
+}
+
 pub fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
     let levels = app.engine.mixer.levels.lock().clone();
     let failed = app.engine.mixer.failed.lock().clone();
+    let already = app.engine.mixer.already_heard.lock().clone();
+    let no_sound = app.engine.no_sound.lock().clone();
     let level = |id: Id| levels.get(&id).copied().unwrap_or(0.0);
     ScrollArea::horizontal().id_salt("mixer").auto_shrink([false, false]).show(ui, |ui| {
         ui.horizontal_top(|ui| {
             for a in &mut p.audio {
                 strip(ui, |ui| {
                     let mic = matches!(a.device, AudioDevice::Mic(_));
+                    let look = if mic { (Icon::Mic, Icon::MicOff) } else { SPEAKER };
                     ui.horizontal(|ui| {
                         ui.set_max_width(STRIP);
-                        title(ui, if mic { Icon::Mic } else { Icon::Speaker }, &a.name);
+                        title(ui, look.0, &a.name);
                     });
                     if failed.contains(&a.id) {
-                        ui.add(egui::Label::new(RichText::new("Tidak bisa dibuka").size(12.0).color(theme::LIVE)).truncate())
-                            .on_hover_text(
-                                "Perangkat ini tidak bisa dibuka. Periksa sambungannya atau pilih perangkat lain di pengaturan audio.",
-                            );
+                        trouble(
+                            ui,
+                            "Tidak bisa dibuka",
+                            "Perangkat ini tidak bisa dibuka. Periksa sambungannya atau pilih perangkat lain di pengaturan audio.",
+                        );
                     } else {
                         meter(ui, level(a.id), STRIP);
                     }
                     volume(ui, &mut a.volume);
                     ui.horizontal(|ui| {
-                        let (on, off) = if mic { (Icon::Mic, Icon::MicOff) } else { (Icon::Speaker, Icon::SpeakerOff) };
-                        let tip = if a.muted { "Bunyikan" } else { "Bisukan" };
-                        if icons::tinted(ui, if a.muted { off } else { on }, tip, if a.muted { theme::LIVE } else { theme::TEXT }, a.muted)
-                            .clicked()
-                        {
-                            a.muted = !a.muted;
-                        }
-                        if icons::toggle(ui, Icon::Headphones, "Dengarkan di headphone", a.monitor).clicked() {
-                            a.monitor = !a.monitor;
-                        }
+                        switches(ui, look, &mut a.muted, &mut a.monitor, already.contains(&a.id));
                         if icons::button(ui, Icon::Sliders, "Pengaturan audio").clicked() {
-                            app.refresh_devices();
                             app.dialog = Some(Dialog::Audio(a.id));
                         }
                     });
@@ -93,32 +137,47 @@ pub fn show(app: &mut App, ui: &mut Ui, p: &mut Project) {
                         ui.set_max_width(STRIP);
                         title(ui, templates::icon(&i.kind), &i.name);
                     });
-                    meter(ui, level(i.id), STRIP);
+                    if let Some(why) = no_sound.get(&i.id) {
+                        let help = "Halamannya tampil tanpa suara. Perbarui Chrome atau Edge, lalu buka ulang Zionly.";
+                        trouble(ui, "Suara tidak bisa diambil", &format!("{help} Sebabnya: {why}"));
+                    } else {
+                        meter(ui, level(i.id), STRIP);
+                    }
                     volume(ui, &mut i.volume);
-                    if icons::tinted(
-                        ui,
-                        if i.muted { Icon::SpeakerOff } else { Icon::Speaker },
-                        if i.muted { "Bunyikan" } else { "Bisukan" },
-                        if i.muted { theme::LIVE } else { theme::TEXT },
-                        i.muted,
-                    )
-                    .clicked()
-                    {
-                        i.muted = !i.muted;
+                    let mut monitor = i.monitored();
+                    ui.horizontal(|ui| switches(ui, SPEAKER, &mut i.muted, &mut monitor, false));
+                    if monitor != i.monitored() {
+                        i.monitor = Some(monitor);
                     }
                 });
             }
+            let effects = level(EFFECTS) > 0.001;
+            if effects || !p.sounds.is_empty() || p.gifts.iter().any(|g| g.sound.is_some()) {
+                let s = &mut p.settings;
+                strip(ui, |ui| {
+                    ui.horizontal(|ui| title(ui, Icon::Wave, "Efek dan gift"));
+                    meter(ui, level(EFFECTS), STRIP);
+                    volume(ui, &mut s.effects_volume);
+                    ui.horizontal(|ui| {
+                        switches(ui, SPEAKER, &mut s.effects_muted, &mut s.hear_effects, false);
+                        if effects && icons::button(ui, Icon::Stop, "Hentikan efek").clicked() {
+                            app.engine.mixer.stop_effects();
+                        }
+                    });
+                });
+            }
             strip(ui, |ui| {
-                ui.horizontal(|ui| title(ui, Icon::Wave, "Hasil akhir"));
                 let m = *app.engine.mixer.master.lock();
+                ui.horizontal(|ui| {
+                    title(ui, Icon::Live, "Hasil akhir");
+                    let text = if m > 0.001 { format!("{:.0} dB", to_db(m)) } else { "hening".into() };
+                    ui.label(RichText::new(text).size(12.0).color(theme::MUTED));
+                });
                 meter(ui, m, STRIP);
-                ui.label(RichText::new(if m > 0.001 { format!("{:.0} dB", to_db(m)) } else { "hening".into() }).color(theme::MUTED));
-                if level(EFFECTS) > 0.001 && ui.button("Hentikan efek").clicked() {
-                    app.engine.mixer.stop_effects();
-                }
+                ui.label(RichText::new("Dengarkan di").size(12.0).color(theme::MUTED));
+                headphones(app, ui, &mut p.settings.headphones, STRIP);
             });
             if icons::button(ui, Icon::Plus, "Tambah kanal audio").clicked() {
-                app.refresh_devices();
                 let id = p.new_id();
                 let device = AudioDevice::Mic("default".into());
                 p.audio.push(AudioInput {

@@ -20,7 +20,8 @@ Zionly bukan produk TikTok dan tidak berafiliasi dengan TikTok. Logo, ikon, gamb
 - Hapus atau buramkan latar kamera tanpa green screen
 - Efek wajah, masker, dan avatar yang mengikuti kepala
 - Efek dinamis: fokus, sorot, zoom sekejap, dan getar
-- Audio mixer dengan peredam bising dan gema, tunda suara, mono, dan pantauan di headphone
+- Overlay dari tautan, misalnya Saweria atau layanan lain untuk OBS, dengan latar transparan dan suaranya
+- Audio mixer: volume dan bisu untuk setiap sumber yang bersuara, peredam bising dan gema, tunda suara, mono, dan pantauan di headphone pilihan
 - Mode dual: kanvas potret dan lanskap aktif bersamaan dengan tata letak masing-masing, dan bisa disiarkan ke dua tujuan sekaligus
 - Panel chat dan gift, dan jendela chat mengambang yang bisa tembus pandang
 - Bisukan, blokir, atau jadikan moderator langsung dari komentar, dan batalkan lewat Kelola penonton
@@ -61,6 +62,14 @@ Pengguna Arch juga bisa membangun paketnya sendiri dengan `cd packaging/arch && 
 | Ponsel Android | `android-tools` di Arch dan Fedora, `adb` di Ubuntu, Mint, dan Debian | `winget install Google.PlatformTools` |
 | iPhone atau iPad | `uxplay` di Ubuntu, Mint, Debian, dan Fedora, atau `uxplay` dari AUR di Arch dan CachyOS. Layanan `avahi-daemon` harus menyala | `winget install leapbtw.uxplay`, buka sekali, setujui pemasangan Bonjour, lalu keluarkan lewat ikonnya di dekat jam |
 | Kamera virtual | `v4l2loopback-dkms`, lalu `sudo modprobe v4l2loopback exclusive_caps=1 card_label="Kamera Zionly"` | OBS Studio terpasang beserta kamera virtualnya |
+
+### Memasang overlay dari tautan
+
+1. Salin tautan overlay dari dashboard layanannya, yaitu tautan yang biasanya ditempel di Browser Source OBS.
+2. Di Zionly, tekan tombol tambah di Sumber, pilih Halaman web, lalu tempel tautannya. Samakan ukurannya dengan yang dianjurkan layanan itu.
+3. Atur letaknya di kanvas, serta volume dan bisunya di mixer.
+
+Tautan seperti ini biasanya memuat kunci akun Anda, jadi jangan dibagikan atau ditampilkan saat LIVE.
 
 ### Wayland
 

@@ -24,6 +24,10 @@ Setiap sumber menyimpan dua posisi, untuk potret dan lanskap. Mode dual menggamb
 
 Semua masukan diubah menjadi stereo 48 kHz. Mixer bekerja per 10 ms: tunda, mono, peredam bising (RNNoise lewat `nnnoiseless`), volume, lalu dijumlahkan dan dibatasi. Hasilnya dikirim ke setiap keluaran, dan ke headphone untuk kanal yang dipantau.
 
+Suara di headphone bisa tertangkap lagi oleh kanal Suara komputer. Bila kanal itu menangkap perangkat yang sama, suara yang dipantau tidak dikirim langsung ke siaran, jadi penonton mendengarnya tepat sekali (`Route` di `audio.rs`). Kanal yang dibisukan tidak terdengar di mana pun. Perangkat bawaan sistem diperiksa tiap tiga detik, dan kanal yang memakainya dibuka ulang saat bawaannya berganti.
+
+Suara halaman web direkam oleh tab pendamping di peramban yang sama (`web_sound.rs`) lewat rekaman tab milik peramban, lalu masuk ke mixer sebagai kanal sendiri. Cara ini sama di Linux dan Windows, dan tidak memutar suaranya ke speaker. Tab pendamping memakai sambungan DevTools sendiri supaya tidak menunggu pengambilan gambar. Bila peramban menolak, halamannya dibuka tanpa suara dan mixer menyebutkan sebabnya.
+
 ## Keluaran
 
 Satu proses FFmpeg per keluaran. Video masuk lewat stdin, suara lewat TCP lokal. Rekaman ditulis sebagai MP4 terfragmentasi (`*.rekam.mp4`) supaya tetap bisa dibuka bila komputer mati, lalu dirapikan menjadi `.mp4` biasa. Siaran yang terputus dicoba ulang sampai sepuluh kali.

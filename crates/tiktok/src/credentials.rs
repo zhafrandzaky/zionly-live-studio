@@ -264,7 +264,7 @@ pub fn forget_login(profile: &Path) -> Result<()> {
 fn watch(url: &str, profile: &Path, headless: bool, stop: &AtomicBool, desk: &Desk) -> Result<()> {
     let out = &desk.progress;
     // Dibisukan supaya suara LIVE sendiri tidak masuk lagi ke siaran lewat Suara komputer.
-    let mut b = Browser::launch(&Options { headless, profile, size: (1180, 860), mute: true }, stop)?;
+    let mut b = Browser::launch(&Options { headless, profile, size: (1180, 860), mute: true, recordable: None }, stop)?;
     let page = b.first_page()?;
     let mut known = vec![page.clone()];
     b.call(Some(&page), "Network.enable", json!({}))?;

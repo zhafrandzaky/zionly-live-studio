@@ -26,6 +26,8 @@ pub struct Devices {
     pub displays: Vec<platform::Choice>,
     pub windows: Vec<platform::Choice>,
     pub audio: Vec<(AudioDevice, String)>,
+    /// Speaker dan headphone untuk mendengarkan.
+    pub outputs: Vec<platform::Choice>,
     /// Perangkat yang bisa menerima gambar Zionly sebagai kamera virtual.
     pub camera_out: Vec<platform::Choice>,
 }
@@ -52,6 +54,7 @@ pub struct App {
     /// karena mencarinya menyalakan layanan `adb` di latar.
     pub phones: Arc<parking_lot::Mutex<Option<Phones>>>,
     pub phones_at: Option<Instant>,
+    pub audio_at: Option<Instant>,
     pub wireless: phones::Wireless,
     pub clipboard: Option<Item>,
     /// Stream key hanya ada di memori dan tidak pernah disimpan.
@@ -172,6 +175,7 @@ impl App {
             clipboard: None,
             phones: Default::default(),
             phones_at: None,
+            audio_at: None,
             wireless: Default::default(),
             key: String::new(),
             second: Default::default(),
@@ -216,9 +220,27 @@ impl App {
                 displays: platform::displays(),
                 windows: platform::windows(),
                 audio: platform::audio_devices(),
+                outputs: platform::audio_outputs(),
                 camera_out: platform::virtual_cameras(),
             };
             *d.lock() = new;
+        });
+    }
+
+    /// Memperbarui daftar perangkat suara selama pilihannya terlihat, supaya headphone yang baru dicolok muncul sendiri.
+    pub fn find_audio(&mut self, ctx: &egui::Context) {
+        const EVERY: Duration = Duration::from_secs(2);
+        ctx.request_repaint_after(EVERY);
+        if self.audio_at.is_some_and(|t| t.elapsed() < EVERY) || Arc::strong_count(&self.devices) > 1 {
+            return;
+        }
+        self.audio_at = Some(Instant::now());
+        let (d, ctx) = (self.devices.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let (audio, outputs) = (platform::audio_devices(), platform::audio_outputs());
+            let mut d = d.lock();
+            (d.audio, d.outputs) = (audio, outputs);
+            ctx.request_repaint();
         });
     }
 

@@ -35,6 +35,8 @@ pub struct Slot {
     pub frame: Mutex<Option<Arc<Frame>>>,
     pub error: Mutex<Option<String>>,
     pub audio: Arc<ChanBuf>,
+    /// Gambarnya jalan, tetapi suaranya tidak bisa diambil.
+    pub no_sound: Mutex<Option<String>>,
     pub stop: AtomicBool,
     child: Mutex<Option<Proc>>,
 }
@@ -268,8 +270,8 @@ fn capture(slot: &Arc<Slot>, kind: &Kind, fps: u32) {
             Ok(f) => slot.publish(f),
             Err(e) => slot.fail(format!("Gambar tidak bisa dibuka: {e}")),
         },
-        Kind::Web { url, width, height, mute } => {
-            let page = web::Page { url, size: (*width, *height), mute: *mute };
+        Kind::Web { url, width, height } => {
+            let page = web::Page { url, size: (*width, *height) };
             retry(slot, |_| web::run(slot, &page, fps));
         }
         Kind::Phone { device, view, sound, quality } => {

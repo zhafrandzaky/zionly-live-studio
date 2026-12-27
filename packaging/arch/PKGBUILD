@@ -1,7 +1,7 @@
 # Membangun paket Arch, CachyOS, Manjaro, dan EndeavourOS dari kode di repositori ini.
 # Jalankan "makepkg -si" di folder ini.
 pkgname=zionly-live-studio
-pkgver=0.4.1
+pkgver=0.5.0
 pkgrel=1
 pkgdesc="Studio siaran langsung native dengan adegan, chat, dan gift"
 arch=(x86_64)
