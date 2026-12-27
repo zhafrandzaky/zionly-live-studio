@@ -15,6 +15,7 @@ Pemilik repositori melarang atribusi AI dalam bentuk apa pun. Aturan ini mengala
 - Jangan menambahkan `Co-Authored-By`, `Claude-Session`, "Generated with", atau tautan ke sesi.
 - Jangan menulis di kode, komentar, dokumen, atau rilis bahwa isinya dibuat oleh AI.
 - Pakai identitas git pemilik repositori. Periksa dengan `git log --format='%an <%ae>%n%B' -1` sebelum push.
+- Nama cabang menyebut pekerjaannya, misalnya `perbaiki-mixer`. Jangan memakai awalan `claude/` atau nama alat lain, juga di pesan merge. Hapus cabang kerja setelah masuk ke `main`.
 - Tanpa emoji. Judul commit satu baris dalam bahasa Indonesia, misalnya "Perbaiki tangkapan layar di Wayland".
 - Jangan push paksa ke `main`, dan jangan membuat pull request bila tidak diminta.
 
