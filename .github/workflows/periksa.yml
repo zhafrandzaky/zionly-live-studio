@@ -53,6 +53,25 @@ jobs:
       - run: cargo test --profile ci --workspace --locked
         timeout-minutes: 5
 
+  # Paket untuk dicoba sebelum digabungkan. Alur Rilis tidak memakainya, karena punya paketnya sendiri.
+  # Kode dari fork belum tentu aman: jangan pernah memberi pekerjaan ini rahasia atau izin menulis,
+  # dan jangan menggantinya dengan pemicu pull_request_target.
+  linux:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: portabel
+      - run: packaging/linux/bangun.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zionly-live-studio-pr-${{ github.event.number }}-linux-x86_64
+          path: dist/*
+
   windows:
     runs-on: windows-latest
     steps:
