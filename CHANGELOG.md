@@ -2,7 +2,7 @@
 
 Perubahan yang belum dirilis ditulis paling atas dengan judul "Belum dirilis". Saat nomor versi dinaikkan, judul itu diganti dengan nomornya, dan isinya menjadi catatan rilis di GitHub.
 
-## Belum dirilis
+## 0.6.1
 
 - Isian stream key manual di jendela Mulai LIVE menyebutkan bahwa judul dan topik mengikuti yang diisi di TikTok.
 - Sumber halaman web, chat, dan Buka TikTok tidak lagi gagal saat peramban butuh lebih dari 20 detik untuk terbuka, misalnya di komputer yang sedang sibuk.
