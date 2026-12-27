@@ -4,7 +4,7 @@ Perubahan yang belum dirilis ditulis paling atas dengan judul "Belum dirilis". S
 
 ## Belum dirilis
 
-- Jendela Mulai LIVE menjelaskan bahwa stream key yang diketik sendiri tidak membawa judul dan topik. Tombol **Isi judul dan topik di TikTok** di bawahnya membuka LIVE Producer untuk mengisinya.
+- Isian stream key manual di jendela Mulai LIVE menyebutkan bahwa judul dan topik mengikuti yang diisi di TikTok.
 - Sumber halaman web, chat, dan Buka TikTok tidak lagi gagal saat peramban butuh lebih dari 20 detik untuk terbuka, misalnya di komputer yang sedang sibuk.
 
 ## 0.6.0
