@@ -33,14 +33,15 @@ function Shot {
   [System.Drawing.Graphics]::FromImage($img).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
   $img
 }
-function Expect($what, $x, $y, [bool]$green, [bool]$focused) {
+# Hijau murni 200. Lewat jendela chat dengan latar 20%, hijaunya menjadi sekitar 165.
+function Expect($what, $x, $y, $least, $most, [bool]$focused) {
   $img = Shot
   $c = $img.GetPixel($x, $y)
   $img.Save($Photo); $img.Dispose()
   $isFocused = [Win]::GetForegroundWindow() -eq $chat
   Write-Host "$what`: R$($c.R) G$($c.G) B$($c.B), fokus $isFocused"
   if ($isFocused -ne $focused) { throw "$what`: fokus jendela tidak sesuai" }
-  if ($green -ne ($c.G -gt 120 -and $c.R -lt 60)) { throw "$what`: warnanya tidak sesuai" }
+  if ($c.R -gt 60 -or $c.G -lt $least -or $c.G -gt $most) { throw "$what`: warnanya tidak sesuai" }
 }
 
 $dir = Join-Path $env:APPDATA 'zionly-live-studio'
@@ -67,13 +68,15 @@ try {
   $x = $r.L + 280; $low = $r.B - 60; $menu = $r.T + 238
 
   Click $x $low
-  Expect 'Bidang hijau di sebelahnya' 50 300 $true $true
-  Expect 'Tembus pandang saat difokuskan' $x $low $true $true
+  Expect 'Bidang hijau di sebelahnya' 50 300 200 200 $true
+  Expect 'Tembus pandang saat difokuskan' $x $low 140 190 $true
   Click ($r.R - 65) ($r.T + 20)
-  Expect 'Menu Atur terbuka' $x $menu $false $true
+  Expect 'Menu Atur terbuka' $x $menu 0 60 $true
   Click 600 650
-  Expect 'Menu menutup setelah klik di jendela lain' $x $menu $true $false
-  Expect 'Tembus pandang saat tidak difokuskan' $x $low $true $false
+  # Klik itu juga menaikkan bidang hijau ke atas jendela chat.
+  [void][Win]::SetWindowPos($chat, [IntPtr](-1), 0, 0, 0, 0, 0x13); Wait 1000
+  Expect 'Menu menutup setelah klik di jendela lain' $x $menu 140 190 $false
+  Expect 'Tembus pandang saat tidak difokuskan' $x $low 140 190 $false
 } finally {
   Get-Content (Join-Path $dir 'aplikasi.log') -ErrorAction SilentlyContinue
   if (-not $app.HasExited) { Stop-Process $app }

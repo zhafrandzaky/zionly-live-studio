@@ -45,7 +45,7 @@ Tutup dan buka lagi Terminal, ekstrak paket Windows, lalu buka `zionly-live-stud
 | Lingkungan | Yang diuji |
 | --- | --- |
 | Ubuntu 20.04 dan 24.04, Mint 22, Debian 11 dan 12, Fedora, Arch, CachyOS, openSUSE Tumbleweed (kontainer, X11 virtual) | Pasang dari arsip, rekam dua detik, buka aplikasi |
-| Windows Server di GitHub Actions, FFmpeg 9.1 | Semua tes otomatis termasuk rekam dan siaran RTMP lokal, buka aplikasi. Antarmukanya belum dicoba dengan tangan |
+| Windows Server di GitHub Actions, FFmpeg 9.1 | Semua tes otomatis termasuk rekam dan siaran RTMP lokal, buka aplikasi, dan warna layar di balik jendela mengambang. Antarmukanya belum dicoba dengan tangan |
 | Ubuntu 24.04, X11, tanpa GPU | Semua tes otomatis, antarmuka, rekam, siaran RTMP lokal, dua siaran potret dan lanskap bersamaan |
 | FFmpeg 4.2, 6.1, dan 9.1 di Ubuntu 24.04 | Rekam potret dan lanskap bersamaan, siaran RTMP lokal, sambung ulang |
 | Ubuntu 24.04, Wayland (sway), tanpa GPU | Antarmuka dan tangkapan lewat portal tiruan |
