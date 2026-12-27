@@ -62,6 +62,9 @@ fn main() -> eframe::Result {
             .with_app_id("id.zionly.LiveStudio")
             .with_inner_size([1360.0, 840.0])
             .with_min_inner_size([1040.0, 660.0])
+            // eframe menentukan dukungan tembus pandang semua jendela dari sini. Tanpa ini latar jendela chat
+            // mengambang menjadi hitam di Wayland. Jendela utama tetap buram karena tertutup panelnya.
+            .with_transparent(cfg!(target_os = "linux"))
             .with_icon(icons::app_icon()),
         wgpu_options: graphics(),
         ..Default::default()
@@ -69,7 +72,10 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "Zionly Live Studio",
         options,
-        Box::new(move |cc| Ok(Box::new(app::App::new(cc, project, path, first_run, warning)))),
+        Box::new(move |cc| {
+            let app = app::App::new(cc, project, path, first_run, warning);
+            Ok(Box::new(app::Shell::new(app)))
+        }),
     )
 }
 

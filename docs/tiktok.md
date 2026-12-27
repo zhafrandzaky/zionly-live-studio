@@ -7,11 +7,11 @@ TikTok tidak menyediakan API publik untuk LIVE. [Daftar produk developernya](htt
 | Cara | Status | Risiko |
 | --- | --- | --- |
 | Isi server dan key sendiri | Resmi. Selalu bisa bila akun punya aksesnya. | Tidak ada tambahan |
-| Tombol Buka TikTok | Tidak resmi. Membuka halaman TikTok yang asli di jendela peramban; pengguna login dan memulai LIVE sendiri. Zionly hanya membaca jawaban halaman itu. | Bisa rusak saat TikTok mengubah halaman. TikTok dapat menganggapnya pelanggaran ketentuan. |
+| Tombol Buka TikTok | Tidak resmi. Membuka [LIVE Producer](https://livecenter.tiktok.com/producer), halaman TikTok yang asli, di jendela peramban; pengguna login dan memulai LIVE sendiri. Zionly hanya membaca jawaban halaman itu. | Bisa rusak saat TikTok mengubah halaman. TikTok dapat menganggapnya pelanggaran ketentuan. |
 
 Repositori `tiktok-stream-key-generator` juga punya cara lain: memanggil alamat internal TikTok dengan identitas aplikasi TikTok LIVE Studio. Cara itu sengaja tidak dipakai. Ia mengaku sebagai aplikasi resmi untuk meminta key yang tidak ditawarkan kepada akun tersebut, sehingga melewati syarat akses TikTok dan membahayakan akun pengguna.
 
-Bila TikTok hanya menawarkan aplikasi LIVE Studio untuk sebuah akun, Zionly mengatakannya apa adanya.
+Akses LIVE Producer terpisah dari LIVE di ponsel, jadi akun yang bisa LIVE di ponsel belum tentu mendapat stream key. Akun tanpa akses [dialihkan ke beranda LIVE Center](https://upstream.so/blog/tiktok-stream-key/) atau ke unduhan LIVE Studio. Zionly mengatakannya apa adanya bila itu terjadi.
 
 Yang disimpan:
 

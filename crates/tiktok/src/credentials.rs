@@ -20,9 +20,8 @@ use std::time::{Duration, Instant};
 use zionly_browser::{Browser, Options};
 use zionly_domain::live::{Person, Standing};
 
-const LIVE_PAGE: &str = "https://www.tiktok.com/tiktokstudio/live";
-/// Halaman resmi untuk siaran dari aplikasi lain. Hanya terbuka bagi akun yang diberi akses oleh TikTok.
-const PRODUCER_PAGE: &str = "https://livecenter.tiktok.com/producer";
+/// LIVE Producer, halaman resmi untuk siaran dari aplikasi lain. Hanya terbuka bagi akun yang diberi akses oleh TikTok.
+const LIVE_PAGE: &str = "https://livecenter.tiktok.com/producer";
 /// Jarak antar pemeriksaan formulir.
 const LOOK: Duration = Duration::from_millis(700);
 
@@ -53,7 +52,7 @@ pub enum Progress {
     Waiting,
     /// Dibuka untuk mengatur penonton, bukan untuk memulai LIVE.
     Visiting,
-    /// TikTok mengarahkan ke unduhan LIVE Studio: akun ini tidak ditawari stream key.
+    /// TikTok mengalihkan dari LIVE Producer ke halaman lain. Biasanya akun ini tidak ditawari stream key.
     NotOffered,
     Found(Credentials),
     Failed(String),
@@ -215,11 +214,6 @@ impl Session {
     pub fn prepare_live(&self) {
         *self.desk.go.lock() = Some(LIVE_PAGE);
     }
-
-    /// Pindah ke halaman LIVE Producer di jendela yang sama.
-    pub fn open_producer(&self) {
-        *self.desk.go.lock() = Some(PRODUCER_PAGE);
-    }
 }
 
 /// Halaman resmi TikTok yang punya tombol untuk membisukan atau memblokir penonton.
@@ -240,6 +234,12 @@ impl Page {
     pub fn live(user: &str) -> Option<Self> {
         Some(Self(format!("https://www.tiktok.com/@{}/live", normalize_user(user)?)))
     }
+}
+
+/// Tujuan pengalihan untuk akun tanpa akses: unduhan LIVE Studio, atau beranda LIVE Center.
+fn turned_away(url: &str) -> bool {
+    let home = url.strip_prefix("https://livecenter.tiktok.com").is_some_and(|p| matches!(p.split(['?', '#']).next(), Some("" | "/")));
+    home || url.contains("/studio/download")
 }
 
 /// Folder profil hanya boleh dibaca oleh pemiliknya karena berisi sesi login.
@@ -333,7 +333,7 @@ fn watch(url: &str, profile: &Path, headless: bool, stop: &AtomicBool, desk: &De
             "Page.frameNavigated" if e.params["frame"]["parentId"].is_null() => {
                 let u = e.params["frame"]["url"].as_str().unwrap_or_default();
                 let mut p = out.lock();
-                if u.contains("/studio/download") && !matches!(*p, Progress::Found(_) | Progress::Visiting) {
+                if turned_away(u) && !matches!(*p, Progress::Found(_) | Progress::Visiting) {
                     *p = Progress::NotOffered;
                 } else if *p == Progress::NotOffered {
                     *p = Progress::Waiting;
@@ -497,6 +497,17 @@ mod tests {
 
     fn want() -> Credentials {
         only(address("rtmp://push.contoh.com/stage", "stream-213?c=ID&expire=6a&sign=c4"))
+    }
+
+    #[test]
+    fn knows_when_tiktok_turns_the_account_away() {
+        for u in ["https://livecenter.tiktok.com/", "https://livecenter.tiktok.com?lang=id", "https://www.tiktok.com/live/studio/download"]
+        {
+            assert!(turned_away(u), "{u}");
+        }
+        for u in [LIVE_PAGE, "https://www.tiktok.com/login?redirect_url=https://livecenter.tiktok.com/", "about:blank"] {
+            assert!(!turned_away(u), "{u}");
+        }
     }
 
     #[test]

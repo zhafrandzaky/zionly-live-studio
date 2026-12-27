@@ -12,11 +12,13 @@ pub struct Usage {
     /// Persen dari seluruh prosesor komputer, termasuk FFmpeg dan peramban milik aplikasi.
     pub cpu: f32,
     pub memory_mb: u64,
+    /// Bagian `memory_mb` untuk aplikasinya sendiri. Sisanya FFmpeg dan peramban.
+    pub own_mb: u64,
 }
 
 impl Default for Usage {
     fn default() -> Self {
-        Self { sys: System::new(), last: None, cpu: 0.0, memory_mb: 0 }
+        Self { sys: System::new(), last: None, cpu: 0.0, memory_mb: 0, own_mb: 0 }
     }
 }
 
@@ -33,7 +35,11 @@ impl Usage {
             // Di Linux setiap thread ikut terdaftar; hitung prosesnya saja.
             if p.thread_kind().is_none() && self.is_ours(*pid) {
                 cpu += p.cpu_usage();
-                memory += shared_evenly(*pid).unwrap_or(p.memory());
+                let used = shared_evenly(*pid).unwrap_or(p.memory());
+                memory += used;
+                if pid.as_u32() == std::process::id() {
+                    self.own_mb = used >> 20;
+                }
             }
         }
         self.cpu = cpu / std::thread::available_parallelism().map_or(1.0, |n| n.get() as f32);
@@ -118,9 +124,9 @@ pub fn report(wayland: bool) -> String {
     line("Peramban", zionly_browser::find().map_or("tidak ditemukan".into(), |p| p.display().to_string()));
     line("Kamera", names(platform::cameras()));
     if wayland {
-        let gst = ffmpeg::command("gst-inspect-1.0").arg("pipewiresrc").output().is_ok_and(|o| o.status.success());
-        line("Layar", "lewat portal desktop".into());
-        line("Tangkapan Wayland", if gst { "siap" } else { "butuh gst-launch-1.0 dan plugin PipeWire untuk GStreamer" }.into());
+        let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_else(|_| "tidak diketahui".into());
+        line("Layar", format!("lewat portal desktop, desktop {desktop}"));
+        line("Tangkapan Wayland", platform::wayland_check().unwrap_or_else(|e| format!("tidak bisa: {e:#}")));
     } else {
         line("Layar", names(platform::displays()));
     }

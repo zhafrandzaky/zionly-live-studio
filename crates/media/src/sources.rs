@@ -390,17 +390,9 @@ fn explain(kind: &Kind, said: &str) -> String {
     }
 }
 
-fn portal(slot: &Slot, fps: u32) -> Result<()> {
-    let platform::Portal { mut child, size: (w, h), session: _session } = platform::portal_capture(fps)?;
-    let (mut out, err) = (child.stdout.take().context("stdout")?, child.stderr.take().context("stderr")?);
-    let err = std::thread::spawn(move || last_line(err));
-    slot.hold(child);
-    let mut data = vec![0; w * h * 4];
-    while out.read_exact(&mut data).is_ok() {
-        slot.publish(Frame::new(w, h, data.clone()));
-    }
-    slot.release();
-    anyhow::bail!("berbagi layar berakhir: {}", err.join().unwrap_or_default())
+fn portal(slot: &Arc<Slot>, fps: u32) -> Result<()> {
+    let to = slot.clone();
+    platform::portal_capture(fps, &|| slot.stopped(), Arc::new(move |f| to.publish(f)))
 }
 
 fn video(slot: &Arc<Slot>, path: &std::path::Path, looped: bool) -> Result<()> {

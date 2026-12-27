@@ -616,6 +616,12 @@ pub struct GiftMedia {
     pub gift: String,
     pub image: Option<PathBuf>,
     pub sound: Option<PathBuf>,
+    #[serde(default = "full_volume")]
+    pub volume: f32,
+}
+
+fn full_volume() -> f32 {
+    1.0
 }
 
 /// Panduan area yang tertutup tombol dan chat di aplikasi penonton.
@@ -708,7 +714,6 @@ pub struct ChatPrefs {
     pub floating: bool,
     pub float_opacity: f32,
     pub float_on_top: bool,
-    pub float_click_through: bool,
     /// Susunan isi jendela mengambang. Panel utama terlalu sempit untuk dibagi.
     pub float_layout: ChatLayout,
     /// Gift mulai nilai koin ini tampil sebagai kartu di antara chat.
@@ -732,7 +737,6 @@ impl Default for ChatPrefs {
             floating: false,
             float_opacity: 0.8,
             float_on_top: true,
-            float_click_through: false,
             float_layout: ChatLayout::default(),
             big_gift: 100,
         }
@@ -803,6 +807,10 @@ pub struct Settings {
     pub effects_muted: bool,
     /// Perangkat untuk mendengarkan suara dari Zionly. Kosong berarti bawaan sistem.
     pub headphones: String,
+    /// Volume di headphone saja, tidak memengaruhi siaran.
+    pub headphones_volume: f32,
+    /// Volume seluruh suara ke penonton dan rekaman.
+    pub master_volume: f32,
     pub chat: ChatPrefs,
     pub hotkeys: bool,
     /// Lama fokus dan sorot bertahan dalam detik, atau 0 sampai ditekan lagi.
@@ -843,6 +851,8 @@ impl Default for Settings {
             effects_volume: 1.0,
             effects_muted: false,
             headphones: String::new(),
+            headphones_volume: 1.0,
+            master_volume: 1.0,
             chat: ChatPrefs::default(),
             hotkeys: true,
             effect_hold: 0,

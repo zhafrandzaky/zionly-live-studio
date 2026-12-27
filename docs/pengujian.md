@@ -5,7 +5,7 @@ Urutan ini memakan waktu sekitar sepuluh menit. Bila ada yang gagal, tekan **Sal
 ## CachyOS dan Linux lain
 
 ```sh
-sudo pacman -S --needed ffmpeg gstreamer gst-plugins-base gst-plugin-pipewire
+sudo pacman -S --needed ffmpeg
 tar xf zionly-live-studio-*-linux-x86_64.tar.gz
 cd zionly-live-studio-*/ && ./pasang.sh
 ~/.local/bin/zionly-live-studio --periksa
@@ -26,10 +26,10 @@ Tutup dan buka lagi Terminal, ekstrak paket Windows, lalu buka `zionly-live-stud
 1. **Panduan awal.** Pilih Dual dan Main game. Pilih kamera dan mikrofon, lalu jalankan uji performa.
 2. **Gambar.** Kamera dan layar muncul di kedua kanvas. Di Wayland, dialog sistem meminta memilih layar.
 3. **Sunting.** Pindah, ubah ukuran, putar, dan potong (Ctrl sambil menarik sisi) sebuah sumber. Tekan Ctrl+Z.
-4. **Suara.** Level mikrofon bergerak saat bicara, dan level Suara komputer bergerak saat memutar musik. Colok headphone, pilih di Dengarkan di pada kotak Hasil akhir, lalu tekan ikon headphone di kanal Mikrofon: suara Anda terdengar di headphone. Rekam sebentar dan pastikan suaranya tidak dobel.
+4. **Suara.** Level mikrofon bergerak saat bicara, dan level Suara komputer bergerak saat memutar musik. Colok headphone, pilih di kotak Dengarkan di, lalu tekan ikon headphone di kanal Mikrofon: suara Anda terdengar di headphone. Geser volumenya: yang berubah hanya yang Anda dengar. Cabut headphone, tunggu, lalu colok lagi: suaranya kembali sendiri. Ulangi dengan mikrofon dari headset yang sama. Rekam sebentar dan pastikan suaranya tidak dobel.
 5. **Overlay dari tautan.** Tambah sumber Halaman web, tempel tautan overlay (misalnya dari Saweria), lalu kirim donasi uji dari situsnya. Gambar dan suaranya muncul, levelnya bergerak di kanalnya sendiri, dan tombol bisunya bekerja.
 6. **Gift.** Di panel LIVE, buka ikon pengaturan chat. Di bagian Coba alert, tulis nama gift lalu tekan Kirim. Alert, kotak chat, dan panel menampilkan gambar dan nama gift itu.
-7. **Jendela mengambang.** Tekan ikon jendela di panel LIVE, geser, lalu ubah latarnya lewat Atur.
+7. **Jendela mengambang.** Tekan ikon jendela di panel LIVE, geser, lalu ubah latarnya lewat Atur. Latarnya harus tembus pandang dan chat tetap terbaca. Buka game layar penuh: chat di jendela itu harus tetap berjalan.
 8. **Rekam.** Rekam 30 detik, hentikan, lalu putar hasilnya di folder Zionly.
 9. **Latar dan wajah.** Di pengaturan kamera, coba Latar kamera lalu Efek wajah. Masker harus mengikuti kepala.
 10. **Efek dinamis.** Tekan Ctrl+Alt+F untuk memperbesar kamera, lalu tekan lagi untuk kembali.

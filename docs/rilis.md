@@ -4,7 +4,7 @@
 
 `packaging/linux/bangun.sh` membuat `dist/zionly-live-studio-<versi>-linux-x86_64.tar.gz`. Skrip ini memakai `cargo-zigbuild` untuk menargetkan glibc 2.28, jadi hasilnya sama dari distro mana pun dibangun.
 
-Berkas hasilnya hanya terhubung ke glibc. X11, Wayland, OpenGL, dan xkbcommon dimuat saat berjalan, dan semuanya sudah ada di setiap desktop. FFmpeg, GStreamer, dan peramban dipanggil sebagai program terpisah.
+Berkas hasilnya hanya terhubung ke glibc. X11, Wayland, OpenGL, PipeWire, dan xkbcommon dimuat saat berjalan, dan semuanya sudah ada di setiap desktop. FFmpeg dan peramban dipanggil sebagai program terpisah.
 
 Setelah mengubah dependensi, periksa:
 

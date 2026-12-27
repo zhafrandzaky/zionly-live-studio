@@ -10,8 +10,8 @@ license=(GPL-3.0-only)
 depends=(gcc-libs ffmpeg libglvnd libxkbcommon)
 makedepends=(rust)
 optdepends=(
-    'gst-plugin-pipewire: tangkapan layar di Wayland'
-    'gst-plugins-base: tangkapan layar di Wayland'
+    'libpipewire: tangkapan layar di Wayland'
+    'xdg-desktop-portal: tangkapan layar di Wayland'
     'chromium: halaman web, chat LIVE, dan pengambilan stream key'
     'xorg-xwayland: jendela chat selalu di atas pada Wayland'
 )

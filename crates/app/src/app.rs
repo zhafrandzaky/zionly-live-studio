@@ -80,12 +80,15 @@ pub struct App {
     rotated: (Id, Instant),
     /// Letak jendela chat mengambang selama aplikasi terbuka.
     pub float_at: Option<egui::Pos2>,
+    /// Kapan jendela mengambang dibuka, dalam detik sejak aplikasi berjalan.
+    pub float_since: Option<f64>,
+    /// Klik menembus jendela mengambang. Tidak disimpan, supaya jendela yang baru dibuka selalu bisa diklik.
+    pub float_pass: bool,
     /// Nama gift yang diketik di menu Coba alert.
     pub test_gift: String,
     /// Nilai koin gift uji.
     pub test_coins: u32,
     pub toasts: Vec<(String, Color32, Instant)>,
-    pub hotkeys: Option<Hotkeys>,
     history: History,
     saved: Project,
     dirty_since: Option<Instant>,
@@ -147,7 +150,6 @@ impl History {
 impl App {
     pub fn new(cc: &eframe::CreationContext, project: Project, path: PathBuf, first_run: bool, warning: Option<String>) -> Self {
         theme::apply(&cc.egui_ctx);
-        let hotkeys = project.settings.hotkeys.then(Hotkeys::register).and_then(|r| r.map_err(|e| log::warn!("pintasan global: {e}")).ok());
         let found = Arc::new(parking_lot::Mutex::new(None));
         let (f, custom, ctx) = (found.clone(), project.settings.ffmpeg.clone(), cc.egui_ctx.clone());
         std::thread::spawn(move || {
@@ -192,10 +194,11 @@ impl App {
             replays: std::sync::mpsc::channel(),
             seen_event: 0,
             float_at: None,
+            float_since: None,
+            float_pass: false,
             test_gift: "Rose".into(),
             test_coins: 1,
             toasts: vec![],
-            hotkeys,
             history: History::default(),
             saved: project,
             dirty_since: None,
@@ -406,11 +409,6 @@ impl App {
     }
 
     fn shortcuts(&mut self, ctx: &egui::Context, p: &mut Project) {
-        if let Some(h) = &self.hotkeys {
-            for a in h.poll() {
-                self.act(p, a);
-            }
-        }
         if self.dialog.is_some() || ctx.egui_wants_keyboard_input() {
             return;
         }
@@ -502,8 +500,11 @@ impl App {
         let render = *self.engine.render_ms.lock();
         let budget = 1000.0 / p.settings.fps as f32;
         let small = |s: String, c| RichText::new(s).size(12.5).color(c);
-        ui.label(small(format!("Memori {} MB", self.usage.memory_mb), theme::MUTED))
-            .on_hover_text("Aplikasi beserta FFmpeg dan peramban yang dijalankannya");
+        ui.label(small(format!("Memori {} MB", self.usage.memory_mb), theme::MUTED)).on_hover_text(format!(
+            "Zionly {} MB. FFmpeg dan peramban yang sedang dipakainya, termasuk jendela TikTok, {} MB",
+            self.usage.own_mb,
+            self.usage.memory_mb.saturating_sub(self.usage.own_mb)
+        ));
         ui.label(small(format!("CPU {:.0}%", self.usage.cpu), if self.usage.cpu > 80.0 { theme::LIVE } else { theme::MUTED }));
         if render > budget {
             ui.label(small(format!("Gambar {render:.0} ms"), theme::LIVE))
@@ -621,7 +622,11 @@ impl App {
         );
     }
 
-    fn after_frame(&mut self, ctx: &egui::Context, before: Project, p: Project) {
+    /// Menjalankan perubahan proyek dari satu jendela, lalu menyerahkannya ke mesin.
+    pub fn edit(&mut self, change: impl FnOnce(&mut Self, &mut Project)) {
+        let before = self.engine.project.lock().clone();
+        let mut p = before.clone();
+        change(self, &mut p);
         // Tulis hanya bila antarmuka mengubah sesuatu, supaya penyesuaian dari mesin tidak tertimpa.
         if p != before {
             let mut live = self.engine.project.lock();
@@ -636,11 +641,11 @@ impl App {
                 }
             }
         }
+    }
+
+    fn autosave(&mut self) {
         let p = self.engine.project.lock().clone();
         self.engine.feed.lock().hide(&p.settings.chat.blocked, &p.settings.chat.hidden);
-        if !ctx.input(|i| i.pointer.any_down()) && !ctx.egui_wants_keyboard_input() {
-            self.history.record(&p);
-        }
         if p != self.saved {
             let since = *self.dirty_since.get_or_insert_with(Instant::now);
             if since.elapsed() > Duration::from_secs(2) {
@@ -698,80 +703,146 @@ fn badge(ui: &mut Ui, text: &str, color: Color32) {
     ui.painter().galley(r.min + egui::vec2(7.0, 3.0), galley, theme::BASE);
 }
 
-impl eframe::App for App {
+/// TikTok perlu beberapa detik sebelum halaman LIVE-nya tersedia.
+fn settled(s: &zionly_media::output::Stats) -> bool {
+    s.state == State::Running && s.since.is_some_and(|t| t.elapsed() > Duration::from_secs(12))
+}
+
+/// Aplikasi yang dipakai bersama oleh jendela utama dan jendela chat mengambang.
+///
+/// Wayland tidak meminta gambar baru untuk jendela yang tidak terlihat, misalnya saat tertutup game. Karena itu
+/// jendela mengambang menggambar dirinya sendiri, dan pekerjaan berkala ada di `logic` yang tetap berjalan.
+pub struct Shell {
+    app: Arc<parking_lot::Mutex<App>>,
+    /// Disimpan di sini karena Windows mengikatnya ke thread jendela utama.
+    hotkeys: Option<Hotkeys>,
+    hotkeys_on: bool,
+}
+
+impl Shell {
+    pub fn new(app: App) -> Self {
+        let hotkeys_on = app.engine.project.lock().settings.hotkeys;
+        let hotkeys = hotkeys_on.then(Hotkeys::register).and_then(|r| r.map_err(|e| log::warn!("pintasan global: {e}")).ok());
+        Self { app: Arc::new(parking_lot::Mutex::new(app)), hotkeys, hotkeys_on }
+    }
+
+    /// Tombol yang baru ditekan, sesudah pintasan dipasang atau dilepas menurut pengaturan.
+    fn pressed(&mut self, app: &mut App) -> Vec<Action> {
+        let on = app.engine.project.lock().settings.hotkeys;
+        if on != self.hotkeys_on {
+            self.hotkeys_on = on;
+            let failed = |e| app.toast(format!("Pintasan tidak bisa dipasang: {e}"), theme::LIVE);
+            self.hotkeys = on.then(Hotkeys::register).and_then(|r| r.map_err(failed).ok());
+        }
+        self.hotkeys.as_ref().map(Hotkeys::poll).unwrap_or_default()
+    }
+}
+
+impl eframe::App for Shell {
+    /// Berlaku untuk semua jendela. Jendela utama tertutup penuh oleh panelnya, sedangkan jendela mengambang harus
+    /// tetap tembus pandang.
+    fn clear_color(&self, _: &egui::Visuals) -> [f32; 4] {
+        [0.0; 4]
+    }
+
+    fn logic(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        let shared = self.app.clone();
+        let mut app = shared.lock();
+        let pressed = self.pressed(&mut app);
+        app.logic(ctx, pressed);
+    }
+
     fn ui(&mut self, root: &mut Ui, _: &mut eframe::Frame) {
-        let ctx = root.ctx().clone();
+        self.app.lock().ui(root);
+        live_panel::floating(&self.app, root.ctx());
+    }
+
+    fn on_exit(&mut self) {
+        self.app.lock().on_exit();
+    }
+}
+
+impl App {
+    /// Pekerjaan berkala. Tidak boleh menggambar, dan masukan dari `ctx` belum tentu baru.
+    fn logic(&mut self, ctx: &egui::Context, pressed: Vec<Action>) {
         if ctx.input(|i| i.viewport().close_requested()) && self.cast.busy() && !self.quitting {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.dialog = Some(Dialog::ConfirmQuit);
         }
-        let before = self.engine.project.lock().clone();
-        let mut p = before.clone();
-        if self.selected.is_some_and(|id| !p.scene().items.iter().any(|i| i.id == id)) {
-            self.selected = None;
-        }
         self.poll_outputs();
-        if self.chat_after_live
-            && self
-                .cast
-                .stats()
-                .first()
-                .is_some_and(|s| s.state == State::Running && s.since.is_some_and(|t| t.elapsed() > Duration::from_secs(12)))
-        {
-            // TikTok perlu beberapa detik sebelum halaman LIVE-nya tersedia.
-            self.chat_after_live = false;
-            live_panel::connect(self, &p);
-        }
-        self.shortcuts(&ctx, &mut p);
-        self.rotate(&mut p);
-
-        let pad = |x, y| egui::Frame::new().fill(theme::PANEL).inner_margin(egui::Margin::symmetric(x, y));
-        Panel::top("atas").exact_size(50.0).frame(pad(14, 4)).show(root, |ui| self.top_bar(ui, &mut p));
-        Panel::left("kiri").exact_size(268.0).frame(pad(12, 12)).show(root, |ui| sidebar::show(self, ui, &mut p));
-        Panel::right("kanan").default_size(330.0).size_range(320.0..=460.0).frame(pad(12, 12)).show(root, |ui| {
-            // Tanpa ini lebar panel mengikuti isinya, lalu melompat saat isi chat berubah.
-            ui.set_min_width(ui.available_width());
-            live_panel::show(self, ui, &mut p);
+        self.edit(|app, p| {
+            if app.chat_after_live && app.cast.stats().first().is_some_and(settled) {
+                app.chat_after_live = false;
+                live_panel::connect(app, p);
+            }
+            for a in pressed {
+                app.act(p, a);
+            }
+            app.rotate(p);
+            let connected = app.engine.feed.lock().status == FeedStatus::Connected;
+            moderation::tick(app, p, connected);
         });
-        Panel::bottom("bawah").exact_size(172.0).frame(pad(12, 10)).show(root, |ui| {
-            ui.horizontal(|ui| {
-                let w = (ui.available_width() - 200.0).max(80.0);
-                let h = ui.available_height();
-                ui.allocate_ui_with_layout([w, h].into(), Layout::left_to_right(Align::Min), |ui| mixer::show(self, ui, &mut p));
-                self.deck(ui, &mut p);
-            });
-        });
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BASE).inner_margin(12)).show(root, |ui| {
-            self.banner(ui);
-            preview::show(self, ui, &mut p);
-        });
-        if self.props {
-            props::window(self, &ctx, &mut p);
-        }
-        let connected = self.engine.feed.lock().status == FeedStatus::Connected;
-        moderation::tick(self, &mut p, connected);
-        if self.people.open {
-            moderation::window(self, &ctx, &mut p);
-        }
-        if p.settings.chat.floating {
-            live_panel::floating(self, &ctx, &mut p);
-        }
-        dialogs::show(self, &ctx, &mut p);
-        if matches!(self.dialog, Some(Dialog::Quit)) {
-            self.quitting = true;
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-        }
-        self.show_toasts(&ctx);
-        self.after_frame(&ctx, before, p);
-
+        self.autosave();
         // Pratinjau mengikuti laju kanvas; saat jendela tidak terlihat, cukup sesekali.
         let hidden = ctx.input(|i| i.viewport().minimized == Some(true));
+        let connected = self.engine.feed.lock().status == FeedStatus::Connected;
         let ms = match (hidden, self.preview.moving() || connected) {
             (true, _) => 500,
             (false, true) => 33,
             (false, false) => 66,
         };
         ctx.request_repaint_after(Duration::from_millis(ms));
+    }
+
+    fn ui(&mut self, root: &mut Ui) {
+        let ctx = root.ctx().clone();
+        self.edit(|app, p| app.windows(root, p));
+        self.show_toasts(&ctx);
+        if !ctx.input(|i| i.pointer.any_down()) && !ctx.egui_wants_keyboard_input() {
+            let p = self.engine.project.lock().clone();
+            self.history.record(&p);
+        }
+    }
+
+    /// Isi jendela utama beserta panel dan dialognya.
+    fn windows(&mut self, root: &mut Ui, p: &mut Project) {
+        let ctx = root.ctx().clone();
+        if self.selected.is_some_and(|id| !p.scene().items.iter().any(|i| i.id == id)) {
+            self.selected = None;
+        }
+        self.shortcuts(&ctx, p);
+
+        let pad = |x, y| egui::Frame::new().fill(theme::PANEL).inner_margin(egui::Margin::symmetric(x, y));
+        Panel::top("atas").exact_size(50.0).frame(pad(14, 4)).show(root, |ui| self.top_bar(ui, p));
+        Panel::left("kiri").exact_size(268.0).frame(pad(12, 12)).show(root, |ui| sidebar::show(self, ui, p));
+        Panel::right("kanan").default_size(330.0).size_range(320.0..=460.0).frame(pad(12, 12)).show(root, |ui| {
+            // Tanpa ini lebar panel mengikuti isinya, lalu melompat saat isi chat berubah.
+            ui.set_min_width(ui.available_width());
+            live_panel::show(self, ui, p);
+        });
+        Panel::bottom("bawah").exact_size(172.0).frame(pad(12, 10)).show(root, |ui| {
+            ui.horizontal(|ui| {
+                let w = (ui.available_width() - 200.0).max(80.0);
+                let h = ui.available_height();
+                ui.allocate_ui_with_layout([w, h].into(), Layout::left_to_right(Align::Min), |ui| mixer::show(self, ui, p));
+                self.deck(ui, p);
+            });
+        });
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BASE).inner_margin(12)).show(root, |ui| {
+            self.banner(ui);
+            preview::show(self, ui, p);
+        });
+        if self.props {
+            props::window(self, &ctx, p);
+        }
+        if self.people.open {
+            moderation::window(self, &ctx, p);
+        }
+        dialogs::show(self, &ctx, p);
+        if matches!(self.dialog, Some(Dialog::Quit)) {
+            self.quitting = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
     }
 
     fn on_exit(&mut self) {

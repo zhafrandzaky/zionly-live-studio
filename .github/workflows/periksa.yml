@@ -43,7 +43,7 @@ jobs:
         with:
           cache-on-failure: true
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg libegl1 libegl-mesa0 libgl1-mesa-dri
       - if: runner.os == 'Windows'
         # Program di PATH bawaan Chocolatey hanya perantara: bila dihentikan, FFmpeg aslinya tetap berjalan.
         run: |
