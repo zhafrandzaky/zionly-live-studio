@@ -78,6 +78,7 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 | --- | --- | --- | --- |
 | Mikrofon dan suara komputer, volume sampai 200%, bisu, level | Diuji | Dengan PulseAudio dan PipeWire | [1], [4] |
 | Peredam bising | Diuji | Tes otomatis | [4] |
+| Mikrofon hanya suara dekat | Diuji | Dengan rekaman satu dan tiga orang lain yang ikut bicara, belum di ruangan sungguhan. Orang yang bicara sekeras pemakainya tetap bisa masuk | Zionly |
 | Volume, bisu, dan pantauan sendiri untuk video, ponsel, overlay, serta efek dan gift | Diuji | Dengan PulseAudio | [1], [4] |
 | Pilih speaker atau headphone untuk mendengarkan | Diuji | Dengan PulseAudio: penonton tetap mendengar sekali saat Suara komputer juga aktif. Di Windows belum dicoba dengan perangkat sungguhan | [4] |
 | Volume mendengarkan dan volume hasil akhir | Diuji | Dengan PipeWire. Bila Suara komputer menangkap perangkat yang dipakai mendengarkan, volumenya ikut terdengar penonton | [4] |

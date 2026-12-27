@@ -4,6 +4,7 @@ Perubahan yang belum dirilis ditulis paling atas dengan judul "Belum dirilis". S
 
 ## Belum dirilis
 
+- Mikrofon bisa disetel **Hanya suara dekat**, supaya suara orang lain di sekitar Anda tidak ikut masuk. Batasnya diukur dari suara Anda sendiri di Pengaturan audio.
 - Tangkapan layar berjalan di niri dan desktop Wayland lain yang membagikan layar lewat memori GPU. GStreamer tidak lagi dibutuhkan.
 - Semua penggeser volume memakai persen dan bisa sampai 200%. Yang Anda dengar, hasil akhir, dan suara tiap gift punya volume sendiri.
 - Saat headphone, TWS, atau mikrofon terputus, Zionly memakai perangkat lain, lalu kembali saat tersambung lagi. Suara tidak lagi hilang saat mikrofon TWS dipakai.

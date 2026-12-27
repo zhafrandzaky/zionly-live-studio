@@ -22,7 +22,9 @@ Setiap sumber menyimpan dua posisi, untuk potret dan lanskap. Mode dual menggamb
 
 ## Alur suara
 
-Semua masukan diubah menjadi stereo 48 kHz. Mixer bekerja per 10 ms: tunda, mono, peredam bising (RNNoise lewat `nnnoiseless`), volume, lalu dijumlahkan dan dibatasi. Hasilnya dikirim ke setiap keluaran, dan ke headphone untuk kanal yang dipantau. Volume hasil akhir dan volume mendengarkan terpisah, jadi yang didengar sendiri tidak mengubah suara ke penonton.
+Semua masukan diubah menjadi stereo 48 kHz. Mixer bekerja per 10 ms: mono, peredam bising (RNNoise lewat `nnnoiseless`) atau suara orang lain, tunda, volume, lalu dijumlahkan dan dibatasi. Hasilnya dikirim ke setiap keluaran, dan ke headphone untuk kanal yang dipantau. Volume hasil akhir dan volume mendengarkan terpisah, jadi yang didengar sendiri tidak mengubah suara ke penonton.
+
+Pilihan "Hanya suara dekat" (`near.rs`) bekerja dua tahap. Model Hush lebih dulu memisahkan suara utama dari suara orang lain dan bising. Model ini menganggap siapa pun yang terdengar sendirian sebagai suara utama, jadi gerbang sesudahnya menutup saat yang tersisa lebih pelan dari batas milik pengguna. Model bekerja pada 0 sampai 8 kHz, dan nada di atasnya mengikuti pita teratas supaya suara tidak terdengar tertutup. Jeda tambahannya 20 ms, dengan beban sekitar 0,6 ms prosesor untuk setiap 10 ms suara.
 
 Suara di headphone bisa tertangkap lagi oleh kanal Suara komputer. Bila kanal itu menangkap perangkat yang sama, suara yang dipantau tidak dikirim langsung ke siaran, jadi penonton mendengarnya tepat sekali (`Route` di `audio.rs`). Kanal yang dibisukan tidak terdengar di mana pun. Perangkat bawaan sistem diperiksa tiap tiga detik, dan kanal yang memakainya dibuka ulang saat bawaannya berganti.
 

@@ -598,8 +598,19 @@ pub struct AudioInput {
     /// Membuang suara komputer yang ikut tertangkap mikrofon.
     #[serde(default)]
     pub no_echo: bool,
+    /// Hanya menangkap suara dekat dari mikrofon ini. Menggantikan `denoise`.
+    #[serde(default)]
+    pub near_only: bool,
+    /// Suara (dB) yang lebih pelan dari ini dianggap bukan suara dekat.
+    #[serde(default = "near_limit")]
+    pub near_limit: f32,
     pub delay_ms: u32,
     pub monitor: bool,
+}
+
+/// Cukup rendah supaya mikrofon yang pelan pun tidak terpotong sebelum diukur.
+pub fn near_limit() -> f32 {
+    -55.0
 }
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -892,6 +903,8 @@ impl Default for Project {
             mono: false,
             denoise: false,
             no_echo: false,
+            near_only: false,
+            near_limit: near_limit(),
             delay_ms: 0,
             monitor: false,
         };

@@ -21,7 +21,7 @@ Zionly bukan produk TikTok dan tidak berafiliasi dengan TikTok. Logo, ikon, gamb
 - Efek wajah, masker, dan avatar yang mengikuti kepala
 - Efek dinamis: fokus, sorot, zoom sekejap, dan getar
 - Overlay dari tautan, misalnya Saweria atau layanan lain untuk OBS, dengan latar transparan dan suaranya
-- Audio mixer: volume dan bisu untuk setiap sumber yang bersuara, peredam bising dan gema, tunda suara, mono, dan pantauan di headphone pilihan
+- Audio mixer: volume dan bisu untuk setiap sumber yang bersuara, peredam bising, gema, dan suara orang lain, tunda suara, mono, dan pantauan di headphone pilihan
 - Mode dual: kanvas potret dan lanskap aktif bersamaan dengan tata letak masing-masing, dan bisa disiarkan ke dua tujuan sekaligus
 - Panel chat dan gift, dan jendela chat mengambang yang bisa tembus pandang
 - Bisukan, blokir, atau jadikan moderator langsung dari komentar, dan batalkan lewat Kelola penonton
@@ -123,4 +123,4 @@ Laporan bug, hasil uji di perangkat Anda, dan perubahan kode diterima. Mulai dar
 
 Zionly Live Studio berlisensi [GPL-3.0](LICENSE). Anda boleh memakai, mempelajari, mengubah, dan membagikannya, juga secara komersial. Bila Anda membagikan versi yang diubah, kodenya harus ikut dibuka dengan lisensi yang sama. Tidak ada jaminan apa pun.
 
-Komponen pihak lain tetap memakai lisensinya sendiri. Huruf Plus Jakarta Sans memakai [SIL Open Font License](assets/PlusJakartaSans-OFL.txt). Model pemisah latar berasal dari MediaPipe dengan [lisensi Apache 2.0](assets/model/README.md), dan server scrcpy juga [Apache 2.0](assets/ponsel/LISENSI.txt). Lisensi pustaka Rust ikut di dalam setiap paket rilis.
+Komponen pihak lain tetap memakai lisensinya sendiri. Huruf Plus Jakarta Sans memakai [SIL Open Font License](assets/PlusJakartaSans-OFL.txt). Model pemisah latar dari MediaPipe dan model suara dekat dari Weya AI memakai [lisensi Apache 2.0](assets/model/README.md), dan server scrcpy juga [Apache 2.0](assets/ponsel/LISENSI.txt). Lisensi pustaka Rust ikut di dalam setiap paket rilis.

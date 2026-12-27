@@ -6724,6 +6724,7 @@ dependencies = [
  "parking_lot 0.13.0",
  "pollster 0.4.0",
  "rayon",
+ "realfft",
  "resvg",
  "rten",
  "rten-tensor",

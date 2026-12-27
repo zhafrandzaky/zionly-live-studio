@@ -1,4 +1,5 @@
 //! Mixer audio 48 kHz stereo. Setiap 10 ms satu blok dicampur dan dikirim ke semua keluaran.
+use crate::near::{self, NearVoice};
 use crate::platform;
 use crossbeam_channel::{Sender, TrySendError};
 use nnnoiseless::DenoiseState;
@@ -13,7 +14,7 @@ use std::time::{Duration, Instant};
 use zionly_domain::model::{AudioDevice, AudioInput, Id};
 
 pub const BLOCK: usize = 480;
-type Stereo = [f32; 2];
+pub(crate) type Stereo = [f32; 2];
 /// Cadangan sebelum mulai dimainkan, untuk meredam pengiriman yang tidak rata.
 const PREBUFFER: usize = BLOCK * 4;
 const MAX_BACKLOG: usize = BLOCK * 20;
@@ -249,6 +250,8 @@ pub struct Mixer {
     pub config: Mutex<MixConfig>,
     /// Puncak level per kanal (0..1+), menurun perlahan.
     pub levels: Mutex<HashMap<Id, f32>>,
+    /// Kuat suara dekat (dB) sebelum gerbangnya, untuk kanal yang memakainya.
+    pub voices: Mutex<HashMap<Id, f32>>,
     pub master: Mutex<f32>,
     /// Puncak level di perangkat untuk mendengarkan.
     pub ears: Mutex<f32>,
@@ -301,6 +304,12 @@ impl Echo {
     }
 }
 
+/// Pemisah suara dekat dan kuat suara terakhirnya (dB).
+struct Near {
+    voice: Box<NearVoice>,
+    level: f32,
+}
+
 struct Channel {
     /// Pilihan pengguna, dan yang benar-benar terbuka.
     device: AudioDevice,
@@ -314,6 +323,7 @@ struct Channel {
     opened: Instant,
     echo: Option<Box<Echo>>,
     denoise: Option<[Box<DenoiseState<'static>>; 2]>,
+    near: Option<Near>,
     delay: VecDeque<Stereo>,
 }
 
@@ -338,6 +348,7 @@ fn open(device: &AudioDevice, using: &AudioDevice) -> Channel {
         opened: Instant::now(),
         echo: None,
         denoise: None,
+        near: None,
         delay: VecDeque::new(),
     }
 }
@@ -388,7 +399,7 @@ impl Route {
     }
 }
 
-/// Peredam gema, mono, peredam bising, dan penundaan untuk satu blok. `speaker` adalah suara komputer pada saat yang sama.
+/// Peredam gema, mono, peredam bising atau suara orang lain, dan penundaan untuk satu blok. `speaker` adalah suara komputer pada saat yang sama.
 fn process(ch: &mut Channel, cfg: &AudioInput, b: &mut [Stereo; BLOCK], speaker: Option<&[Stereo; BLOCK]>) {
     if let (true, Some(speaker)) = (cfg.no_echo, speaker) {
         ch.echo.get_or_insert_with(|| Box::new(Echo::new())).run(b, speaker);
@@ -400,7 +411,15 @@ fn process(ch: &mut Channel, cfg: &AudioInput, b: &mut [Stereo; BLOCK], speaker:
             *s = [(s[0] + s[1]) * 0.5; 2];
         }
     }
-    if cfg.denoise {
+    // Suara komputer berisi banyak suara yang semuanya diinginkan, jadi hanya untuk mikrofon.
+    if cfg.near_only && matches!(cfg.device, AudioDevice::Mic(_)) {
+        let near = ch.near.get_or_insert_with(|| Near { voice: Box::default(), level: near::QUIETEST });
+        near.level = near.voice.run(b, cfg.near_limit);
+        ch.denoise = None;
+    } else {
+        ch.near = None;
+    }
+    if cfg.denoise && ch.near.is_none() {
         let st = ch.denoise.get_or_insert_with(|| [DenoiseState::new(), DenoiseState::new()]);
         for (c, st) in st.iter_mut().enumerate() {
             let input: [f32; BLOCK] = std::array::from_fn(|i| b[i][c] * 32768.0);
@@ -663,6 +682,7 @@ impl Mixer {
                 *self.failed.lock() = failed;
                 *self.replaced.lock() = replaced;
                 self.headphones_replaced.store(pause_mics, Ordering::Relaxed);
+                *self.voices.lock() = chans.iter().filter_map(|(id, c)| Some((*id, c.near.as_ref()?.level))).collect();
             }
 
             let mut sinks = self.sinks.lock();
@@ -729,6 +749,7 @@ mod tests {
             opened: Instant::now(),
             echo: None,
             denoise: None,
+            near: None,
             delay: VecDeque::new(),
         };
         let i = AudioInput {
@@ -740,6 +761,8 @@ mod tests {
             mono: false,
             denoise: false,
             no_echo: false,
+            near_only: false,
+            near_limit: -55.0,
             delay_ms: 0,
             monitor: false,
         };
@@ -853,6 +876,20 @@ mod tests {
             }
         }
         assert!(after < before * 0.4, "{before} -> {after}");
+    }
+
+    #[test]
+    fn near_only_is_for_microphones() {
+        let (mut c, mut i) = chan();
+        i.near_only = true;
+        i.near_limit = -10.0;
+        let mut b = [[0.1; 2]; BLOCK];
+        process(&mut c, &i, &mut b, None);
+        assert_eq!(b, [[0.0; 2]; BLOCK]);
+        i.device = AudioDevice::Desktop("uji".into());
+        let mut b = [[0.1; 2]; BLOCK];
+        process(&mut c, &i, &mut b, None);
+        assert_eq!(b, [[0.1; 2]; BLOCK]);
     }
 
     #[test]
