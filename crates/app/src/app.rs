@@ -152,6 +152,8 @@ impl History {
 impl App {
     pub fn new(cc: &eframe::CreationContext, project: Project, path: PathBuf, first_run: bool, warning: Option<String>) -> Self {
         theme::apply(&cc.egui_ctx);
+        #[cfg(windows)]
+        clear_behind_windows(cc);
         let found = Arc::new(parking_lot::Mutex::new(None));
         let (f, custom, ctx) = (found.clone(), project.settings.ffmpeg.clone(), cc.egui_ctx.clone());
         std::thread::spawn(move || {
@@ -738,6 +740,14 @@ impl Shell {
             self.hotkeys = on.then(Hotkeys::register).and_then(|r| r.map_err(failed).ok());
         }
         self.hotkeys.as_ref().map(Hotkeys::poll).unwrap_or_default()
+    }
+}
+
+#[cfg(windows)]
+fn clear_behind_windows(cc: &eframe::CreationContext) {
+    use eframe::wgpu::rwh::{HasWindowHandle, RawWindowHandle};
+    if let Ok(RawWindowHandle::Win32(h)) = cc.window_handle().map(|h| h.as_raw()) {
+        zionly_media::platform::clear_behind_windows(h.hwnd.get());
     }
 }
 

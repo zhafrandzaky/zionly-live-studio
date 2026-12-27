@@ -11,12 +11,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use windows::Win32::Foundation::{ERROR_PIPE_CONNECTED, HANDLE, HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
-use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, HDC, HMONITOR};
+use windows::Win32::Graphics::Gdi::{BLACK_BRUSH, EnumDisplayMonitors, GetStockObject, HDC, HMONITOR, InvalidateRect};
 use windows::Win32::Storage::FileSystem::PIPE_ACCESS_INBOUND;
 use windows::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
 };
-use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowTextW, IsIconic, IsWindowVisible};
+use windows::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, GCLP_HBRBACKGROUND, GetWindowTextW, IsIconic, IsWindowVisible, SetClassLongPtrW,
+};
 use windows::core::{BOOL, HSTRING};
 use zionly_domain::model::{AudioDevice, Kind};
 
@@ -84,6 +86,20 @@ pub fn is_wayland() -> bool {
 
 pub fn wants_desktop_frame() -> bool {
     false
+}
+
+/// Menghapus isi lama di belakang semua jendela aplikasi ini.
+///
+/// Gambar aplikasi ditumpuk Windows di atas kanvas bawaan jendela, dan kanvas yang belum pernah diisi tampil putih di
+/// balik jendela yang tembus pandang. Hitam di kanvas itu berarti tembus pandang. Semua jendela memakai kelas yang sama,
+/// jadi cukup diatur dari salah satunya, sebelum yang lain dibuat.
+pub fn clear_behind_windows(window: isize) {
+    let window = HWND(window as *mut _);
+    // SAFETY: pegangan jendelanya milik aplikasi ini dan masih terbuka. Kuas bawaan sistem tidak perlu dilepas.
+    unsafe {
+        SetClassLongPtrW(window, GCLP_HBRBACKGROUND, GetStockObject(BLACK_BRUSH).0 as isize);
+        let _ = InvalidateRect(Some(window), None, true);
+    }
 }
 
 pub fn cameras() -> Vec<Choice> {

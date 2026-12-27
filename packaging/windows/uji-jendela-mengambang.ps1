@@ -67,6 +67,7 @@ try {
   $x = $r.L + 280; $low = $r.B - 60; $menu = $r.T + 238
 
   Click $x $low
+  Expect 'Bidang hijau di sebelahnya' 50 300 $true $true
   Expect 'Tembus pandang saat difokuskan' $x $low $true $true
   Click ($r.R - 65) ($r.T + 20)
   Expect 'Menu Atur terbuka' $x $menu $false $true
