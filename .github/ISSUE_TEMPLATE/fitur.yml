@@ -1,0 +1,31 @@
+name: Usulan fitur
+description: Kemampuan baru atau perubahan pada yang sudah ada
+labels: [enhancement]
+body:
+  - type: textarea
+    id: kebutuhan
+    attributes:
+      label: Apa yang ingin Anda lakukan
+      description: Ceritakan keadaannya saat siaran, bukan hanya tombol yang diinginkan.
+    validations:
+      required: true
+  - type: textarea
+    id: usulan
+    attributes:
+      label: Usulan Anda
+      description: Bagaimana seharusnya bekerja. Contoh dari aplikasi lain boleh disebut.
+  - type: checkboxes
+    id: periksa
+    attributes:
+      label: Sudah diperiksa
+      options:
+        - label: Fitur ini belum ada dan tidak tertulis "Dibatasi TikTok" di docs/fitur.md
+          required: true
+  - type: dropdown
+    id: bantu
+    attributes:
+      label: Apakah Anda mau membantu membuatnya
+      options:
+        - Ya, saya bisa menulis kodenya
+        - Saya bisa membantu menguji
+        - Tidak

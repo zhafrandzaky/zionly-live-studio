@@ -1,46 +1,106 @@
 name: Rilis
 
+# Terbit sendiri saat nomor versi di main naik. Bila dijalankan manual:
+# di main, menerbitkan versi yang belum punya rilis; di cabang lain, hanya mencoba membangunnya.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  versi:
+    runs-on: ubuntu-24.04
+    outputs:
+      nomor: ${{ steps.baca.outputs.nomor }}
+      bangun: ${{ steps.baca.outputs.bangun }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: baca
+        env:
+          SEBELUM: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          baca() { sed -n 's/^version = "\(.*\)"/\1/p' | head -1; }
+          nomor=$(baca < Cargo.toml)
+          bangun=ya
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            lama=$(git show "$SEBELUM:Cargo.toml" | baca)
+            echo "Versi sebelumnya $lama, sekarang $nomor"
+            if [ "$lama" = "$nomor" ] || [ "$(printf '%s\n' "$lama" "$nomor" | sort -V | tail -1)" != "$nomor" ]; then bangun=tidak; fi
+          fi
+          if [ "$bangun" = ya ] && [ "$GITHUB_REF" = refs/heads/main ] && git rev-parse -q --verify "refs/tags/v$nomor" > /dev/null; then
+            echo "::error::Versi $nomor sudah pernah dirilis. Naikkan nomornya."
+            exit 1
+          fi
+          if [ "$bangun" = ya ]; then packaging/catatan-rilis.sh; fi
+          echo "nomor=$nomor" >> "$GITHUB_OUTPUT"
+          echo "bangun=$bangun" >> "$GITHUB_OUTPUT"
+
+  periksa:
+    needs: versi
+    if: needs.versi.outputs.bangun == 'ya'
+    uses: ./.github/workflows/periksa.yml
+
   linux:
+    needs: versi
+    if: needs.versi.outputs.bangun == 'ya'
     uses: ./.github/workflows/paket.yml
 
   windows:
+    needs: versi
+    if: needs.versi.outputs.bangun == 'ya'
     runs-on: windows-latest
+    env:
+      NOMOR: ${{ needs.versi.outputs.nomor }}
     steps:
       - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@v2
       - run: cargo build --release --locked
-      - name: Satukan dengan lisensi komponennya
-        shell: pwsh
+      - name: Satukan dengan lisensinya
+        shell: bash
         run: |
-          New-Item -ItemType Directory paket | Out-Null
-          Copy-Item target/release/zionly-live-studio.exe paket
-          Copy-Item assets/PlusJakartaSans-OFL.txt paket/LISENSI-HURUF.txt
-          Copy-Item assets/model/LISENSI.txt paket/LISENSI-MODEL.txt
-          Copy-Item assets/ponsel/LISENSI.txt paket/LISENSI-SCRCPY.txt
-          Copy-Item packaging/lisensi/SONORA.txt paket/LISENSI-SONORA.txt
-          Compress-Archive paket/* "zionly-live-studio-$($env:GITHUB_REF_NAME.TrimStart('v'))-windows-x86_64.zip"
+          mkdir paket
+          cp target/release/zionly-live-studio.exe paket/
+          cp LICENSE paket/LICENSE.txt
+          cp assets/PlusJakartaSans-OFL.txt paket/LISENSI-HURUF.txt
+          cp assets/model/LISENSI.txt paket/LISENSI-MODEL.txt
+          cp assets/ponsel/LISENSI.txt paket/LISENSI-SCRCPY.txt
+          cp packaging/lisensi/SONORA.txt paket/LISENSI-SONORA.txt
+          packaging/lisensi/kumpulkan.sh paket/LISENSI-KOMPONEN.txt
+      - shell: pwsh
+        run: Compress-Archive paket/* "zionly-live-studio-$env:NOMOR-windows-x86_64.zip"
       - uses: actions/upload-artifact@v7
         with:
-          name: zionly-live-studio-windows-x86_64
+          name: rilis-windows-x86_64
           path: zionly-live-studio-*-windows-x86_64.zip
 
-  draf:
-    needs: [linux, windows]
+  terbit:
+    needs: [versi, periksa, linux, windows]
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+    env:
+      NOMOR: ${{ needs.versi.outputs.nomor }}
     steps:
+      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v8
         with:
+          name: zionly-live-studio-linux-x86_64
           path: berkas
-          merge-multiple: true
-      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "Zionly Live Studio $GITHUB_REF_NAME" --notes "" berkas/*
+      - uses: actions/download-artifact@v8
+        with:
+          name: rilis-windows-x86_64
+          path: berkas
+      - run: |
+          packaging/catatan-rilis.sh > catatan.md
+          test -f "berkas/zionly-live-studio-$NOMOR-linux-x86_64.tar.gz"
+          test -f "berkas/zionly-live-studio-$NOMOR-windows-x86_64.zip"
+          gh release create "v$NOMOR" --target "$GITHUB_SHA" --title "Zionly Live Studio $NOMOR" --notes-file catatan.md berkas/*
         env:
           GH_TOKEN: ${{ github.token }}

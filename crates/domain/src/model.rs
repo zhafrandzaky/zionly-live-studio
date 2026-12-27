@@ -787,6 +787,8 @@ pub struct Settings {
     pub props_at: Option<[f32; 2]>,
     /// Linux: jalankan lewat XWayland supaya jendela mengambang bisa selalu di atas.
     pub x11: bool,
+    /// Tanya ke GitHub saat aplikasi dibuka apakah ada versi baru.
+    pub check_updates: bool,
 }
 
 impl Default for Settings {
@@ -818,6 +820,7 @@ impl Default for Settings {
             rotation: Rotation::default(),
             props_at: None,
             x11: false,
+            check_updates: true,
         }
     }
 }

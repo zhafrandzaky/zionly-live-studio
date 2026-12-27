@@ -1,0 +1,12 @@
+Zionly Live Studio memakai pustaka di bawah ini. Setiap lisensi didahului nama pustaka yang memakainya.
+{{#each licenses}}
+
+================================================================================
+{{{name}}}
+{{#each used_by}}
+  {{{crate.name}}} {{{crate.version}}}{{#if crate.repository}} ({{{crate.repository}}}){{/if}}
+{{/each}}
+================================================================================
+
+{{{text}}}
+{{/each}}

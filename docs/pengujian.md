@@ -19,7 +19,7 @@ Untuk distro lain, nama paketnya ada di [README](../README.md).
 winget install Gyan.FFmpeg
 ```
 
-Tutup dan buka lagi Terminal, lalu buka `zionly-live-studio.exe`.
+Tutup dan buka lagi Terminal, ekstrak paket Windows, lalu buka `zionly-live-studio.exe`.
 
 ## Yang perlu dicoba
 

@@ -1,0 +1,55 @@
+name: Laporan bug
+description: Ada yang tidak berjalan seperti seharusnya
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Jangan tulis stream key, API key, atau link overlay pribadi di sini. Semua orang bisa membacanya.
+  - type: textarea
+    id: kejadian
+    attributes:
+      label: Apa yang terjadi
+      description: Tulis juga apa yang seharusnya terjadi. Gambar atau video singkat sangat membantu.
+    validations:
+      required: true
+  - type: textarea
+    id: langkah
+    attributes:
+      label: Langkah mengulanginya
+      placeholder: |
+        1. Tambah sumber Kamera
+        2. Tekan Rekam
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: versi
+    attributes:
+      label: Versi Zionly
+      description: Terlihat di bagian bawah Pengaturan.
+    validations:
+      required: true
+  - type: dropdown
+    id: sistem
+    attributes:
+      label: Sistem operasi
+      options:
+        - Linux, Wayland
+        - Linux, X11
+        - Linux, tidak tahu yang mana
+        - Windows 11
+        - Windows 10
+    validations:
+      required: true
+  - type: textarea
+    id: laporan
+    attributes:
+      label: Laporan perangkat
+      description: Di Pengaturan, tekan "Salin laporan perangkat", lalu tempel di sini. Isinya tanpa akun atau kunci.
+      render: text
+  - type: textarea
+    id: log
+    attributes:
+      label: Isi aplikasi.log
+      description: "Linux: ~/.local/share/zionly-live-studio/aplikasi.log. Windows: %APPDATA%\\zionly-live-studio\\aplikasi.log. Baca dulu sebelum ditempel."
+      render: text

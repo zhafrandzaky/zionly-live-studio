@@ -116,6 +116,7 @@ Semua yang khusus Windows belum pernah dijalankan di komputer Windows sungguhan.
 | Encoder NVIDIA, AMD, Intel, VA-API, Media Foundation | Belum diuji | Tidak ada GPU di mesin uji. Yang gagal otomatis dilewati | [4] |
 | Rekaman HEVC | Diuji | Dengan x265. Siaran selalu H.264 | [4] |
 | Status CPU, memori, bitrate, frame hilang | Diuji | | [4] |
+| Pemberitahuan versi baru | Diuji | Dengan jawaban GitHub tiruan. Mengunduh dan memasangnya tetap dilakukan pengguna | Zionly |
 | Pintasan global | Diuji | Di X11 saat jendela lain aktif. Di Wayland bergantung pada desktopnya | [4] |
 | Putar ulang momen terakhir | Diuji | 30 detik sampai 5 menit, lewat tombol, pintasan, atau otomatis saat gift besar | [2] |
 

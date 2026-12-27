@@ -4,6 +4,7 @@ use crate::dialogs::Dialog;
 use crate::hotkeys::{Action, Hotkeys, Trick};
 use crate::icons::{self, Icon};
 use crate::system::Usage;
+use crate::update::Updates;
 use crate::{dialogs, live_panel, mixer, moderation, phones, preview, props, sidebar, theme};
 use eframe::egui::{self, Align, Color32, Key, Layout, Modifiers, Panel, RichText, Ui};
 use std::path::PathBuf;
@@ -63,6 +64,7 @@ pub struct App {
     pub ffmpeg: Arc<parking_lot::Mutex<Option<Option<String>>>>,
     pub preview: preview::View,
     pub usage: Usage,
+    pub updates: Updates,
     /// Sambungkan chat begitu siaran benar-benar berjalan.
     pub chat_after_live: bool,
     /// Tab panel LIVE: semua, atau satu jenis saja.
@@ -180,6 +182,7 @@ impl App {
             ffmpeg: found,
             preview: Default::default(),
             usage: Usage::default(),
+            updates: Updates::default(),
             chat_after_live: false,
             filter: None,
             replays: std::sync::mpsc::channel(),
@@ -198,6 +201,9 @@ impl App {
             app.toast(w, theme::LIVE);
         }
         app.refresh_devices();
+        if app.saved.settings.check_updates {
+            app.updates.check(&cc.egui_ctx);
+        }
         app
     }
 
@@ -458,6 +464,10 @@ impl App {
                 if icons::button(ui, Icon::Sliders, "Pengaturan").clicked() {
                     self.refresh_devices();
                     self.dialog = Some(Dialog::Settings(Default::default()));
+                }
+                // Selama LIVE bilah ini untuk keadaan siaran, dan memperbarui aplikasi harus menunggu.
+                if !busy {
+                    self.updates.notice(ui);
                 }
                 ui.separator();
                 self.status(ui, p);

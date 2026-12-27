@@ -27,6 +27,20 @@ Dari Linux: `rustup target add x86_64-pc-windows-gnu`, pasang mingw-w64, lalu `c
 
 ## GitHub Actions
 
-- **Periksa** berjalan di setiap push: format, clippy, tes di Linux dan Windows. Artifacts-nya berisi `.exe`.
+- **Periksa** berjalan di setiap push ke `main` dan setiap pull request: format, clippy, lisensi dependensi, catatan rilis, dan tes di Linux dan Windows. Artifacts-nya berisi `.exe`.
 - **Paket** dijalankan manual dari tab Actions, dan otomatis saat rilis. Isinya membangun arsip Linux, lalu membuka aplikasinya di sembilan distro.
-- **Rilis** berjalan saat tag `v*` di-push dan membuat draf rilis.
+- **Rilis** berjalan di setiap push ke `main`, tetapi langsung berhenti bila nomor versi di `Cargo.toml` tidak naik. Bila naik, ia menjalankan Periksa dan Paket, membangun paket Windows, lalu membuat tag `v<versi>` dan menerbitkan rilisnya. Satu saja yang gagal, tidak ada yang terbit.
+
+## Menerbitkan versi
+
+1. Ganti `version` di `Cargo.toml` dan `pkgver` di `packaging/arch/PKGBUILD`, lalu jalankan `cargo check` supaya `Cargo.lock` ikut berubah.
+2. Di `CHANGELOG.md`, ganti judul "Belum dirilis" dengan nomor versinya. Isinya menjadi catatan rilis. `packaging/catatan-rilis.sh` menampilkan hasilnya dan memeriksa nomornya.
+3. Gabungkan ke `main`. Rilis terbit sendiri setelah semua uji lulus.
+
+Bila gagal karena gangguan sesaat, tekan **Re-run failed jobs**. Bila perlu perbaikan, gabungkan perbaikannya, lalu jalankan alur Rilis secara manual di `main`. Dijalankan manual di cabang lain, alur ini membangun semuanya tanpa menerbitkan.
+
+Aplikasi yang sudah terpasang membaca rilis terbaru dari GitHub (`crates/app/src/update.rs`). Akhiran nama paket, `-linux-x86_64.tar.gz` dan `-windows-x86_64.zip`, dipakai untuk memilih unduhannya, jadi jangan diubah sendiri-sendiri.
+
+## Lisensi di dalam paket
+
+`packaging/lisensi/kumpulkan.sh` mengumpulkan lisensi semua pustaka Rust ke `LISENSI-KOMPONEN.txt` memakai `cargo-about`. Skrip ini gagal bila ada lisensi di luar daftar `about.toml`. Sebelum menambah lisensi ke daftar itu, pastikan cocok dengan GPL-3.0.

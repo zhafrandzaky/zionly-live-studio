@@ -7,10 +7,10 @@ description: Pakai saat membuat arsip Linux, berkas .exe Windows, atau menerbitk
 
 1. Pastikan alur Periksa di GitHub Actions hijau pada commit yang akan dirilis.
 2. Naikkan `version` di `Cargo.toml` dan `pkgver` di `packaging/arch/PKGBUILD`, lalu jalankan `cargo check` supaya `Cargo.lock` ikut berubah.
-3. Perbarui status di `docs/fitur.md`.
-4. Minta persetujuan pemilik repositori. Rilis terlihat orang lain dan tidak bisa benar-benar ditarik.
-5. Buat tag `v<versi>` dan push. Alur Rilis membangun arsip Linux, `.exe`, dan draf rilis.
-6. Unduh dari draf, buka di Linux dan Windows, baru terbitkan.
+3. Perbarui status di `docs/fitur.md`, dan ganti judul "Belum dirilis" di `CHANGELOG.md` dengan nomor versinya.
+4. Jalankan alur Rilis secara manual di cabang kerja. Di luar `main`, semuanya dibangun tanpa diterbitkan. Unduh hasilnya, lalu buka di Linux dan Windows.
+5. Minta persetujuan pemilik repositori. Begitu nomor versi naik di `main`, rilis langsung terbit, terlihat orang lain, dan tidak bisa benar-benar ditarik.
+6. Gabungkan ke `main`, lalu pastikan rilisnya terbit beserta kedua paketnya.
 
 Catatan rilis ditulis untuk pengguna: apa yang baru, apa yang diperbaiki, apa yang belum bisa. Tanpa emoji dan tanpa atribusi AI.
 

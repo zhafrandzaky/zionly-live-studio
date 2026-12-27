@@ -3,6 +3,9 @@ name = "zionly-live-studio"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
 description = "Studio siaran langsung native untuk Linux dan Windows"
 
 [dependencies]
@@ -18,9 +21,11 @@ keyring = { version = "3", features = ["windows-native", "async-secret-service",
 log.workspace = true
 parking_lot.workspace = true
 rfd = "0.18"
+rustls.workspace = true
 serde_json.workspace = true
 simplelog = "0.12"
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier", "json"] }
 
 [dev-dependencies]
 tempfile.workspace = true

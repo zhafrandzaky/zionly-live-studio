@@ -6,7 +6,7 @@ pkgrel=1
 pkgdesc="Studio siaran langsung native dengan adegan, chat, dan gift"
 arch=(x86_64)
 url="https://github.com/zhafrandzaky/zionly-live-studio"
-license=(custom)
+license=(GPL-3.0-only)
 depends=(gcc-libs ffmpeg libglvnd libxkbcommon)
 makedepends=(rust)
 optdepends=(
@@ -27,4 +27,9 @@ package() {
     install -Dm755 "$srcdir/target/release/zionly-live-studio" "$pkgdir/usr/bin/zionly-live-studio"
     install -Dm644 packaging/linux/id.zionly.LiveStudio.desktop -t "$pkgdir/usr/share/applications"
     install -Dm644 assets/brand/icon.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/id.zionly.LiveStudio.svg"
+    local lisensi="$pkgdir/usr/share/licenses/$pkgname"
+    install -Dm644 assets/PlusJakartaSans-OFL.txt "$lisensi/LISENSI-HURUF.txt"
+    install -Dm644 assets/model/LISENSI.txt "$lisensi/LISENSI-MODEL.txt"
+    install -Dm644 assets/ponsel/LISENSI.txt "$lisensi/LISENSI-SCRCPY.txt"
+    install -Dm644 packaging/lisensi/SONORA.txt "$lisensi/LISENSI-SONORA.txt"
 }

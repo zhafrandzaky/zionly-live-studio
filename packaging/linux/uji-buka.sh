@@ -6,6 +6,8 @@ export HOME=/tmp/rumah LIBGL_ALWAYS_SOFTWARE=1 DISPLAY=:9
 mkdir -p "$HOME" && cd "$HOME"
 tar -xzf /kode/dist/*.tar.gz
 ./zionly-live-studio-*/pasang.sh
+test -s zionly-live-studio-*/LICENSE
+test -s zionly-live-studio-*/LISENSI-KOMPONEN.txt
 app="$HOME/.local/bin/zionly-live-studio"
 "$app" --periksa | tee laporan.txt
 grep -q "^Uji rekam *berhasil" laporan.txt

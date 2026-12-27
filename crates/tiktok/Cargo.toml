@@ -3,6 +3,9 @@ name = "zionly-tiktok"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
 
 [dependencies]
 zionly-browser.workspace = true
@@ -13,7 +16,7 @@ crossbeam-channel.workspace = true
 flate2 = "1"
 log.workspace = true
 parking_lot.workspace = true
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true

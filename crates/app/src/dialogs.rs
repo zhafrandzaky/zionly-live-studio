@@ -785,8 +785,14 @@ fn settings(app: &mut App, ui: &mut Ui, p: &mut Project, t: &mut Testing) -> Nex
                 Err(e) => app.toast(format!("Sesi belum terhapus, tutup jendela TikTok lalu coba lagi: {e}"), theme::LIVE),
             }
         }
+        part(ui, "Versi");
+        ui.checkbox(&mut p.settings.check_updates, "Beri tahu bila ada versi baru");
+        note(ui, "Zionly bertanya ke GitHub setiap kali dibuka. Data akun dan proyek tidak ikut dikirim.");
+        app.updates.settings(ui);
         ui.add_space(8.0);
         note(ui, concat!("Zionly Live Studio ", env!("CARGO_PKG_VERSION"), ". Bukan produk TikTok dan tidak berafiliasi dengan TikTok."));
+        note(ui, "Perangkat lunak bebas berlisensi GPL-3.0, tanpa jaminan apa pun. Anda boleh memakai, mengubah, dan membagikannya dengan lisensi yang sama.");
+        ui.hyperlink_to("Kode sumber dan lisensi", crate::update::REPO);
     });
     done(ui)
 }

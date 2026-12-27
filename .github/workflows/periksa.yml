@@ -5,9 +5,12 @@ on:
     branches: [main]
     paths-ignore: ['**.md']
   pull_request:
+  workflow_dispatch:
+  workflow_call:
 
 concurrency:
-  group: uji-${{ github.ref }}
+  # Nama alur ikut dipakai supaya pemeriksaan dari alur Rilis tidak saling membatalkan dengan yang ini.
+  group: uji-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -23,6 +26,10 @@ jobs:
           cache-on-failure: true
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Catatan rilis dan nomor versi
+        run: packaging/catatan-rilis.sh
+      - name: Lisensi dependensi
+        run: packaging/lisensi/kumpulkan.sh "$RUNNER_TEMP/lisensi.txt"
 
   tes:
     strategy:

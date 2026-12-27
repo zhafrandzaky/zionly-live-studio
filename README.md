@@ -35,7 +35,7 @@ Daftar lengkap beserta status ujinya ada di [docs/fitur.md](docs/fitur.md).
 
 Butuh prosesor x86_64, glibc 2.28 ke atas, dan FFmpeg 4.2 ke atas. Itu mencakup Ubuntu 20.04, Linux Mint 20, Debian 11, dan Fedora 32 ke atas, serta Arch, CachyOS, Manjaro, dan openSUSE Tumbleweed terbaru.
 
-1. Unduh `zionly-live-studio-*-linux-x86_64.tar.gz` dari halaman Releases, atau dari Artifacts di tab Actions.
+1. Unduh `zionly-live-studio-*-linux-x86_64.tar.gz` dari [halaman Releases](https://github.com/zhafrandzaky/zionly-live-studio/releases).
 2. Ekstrak, lalu jalankan `./pasang.sh`. Tidak perlu sudo.
 3. Buka Zionly Live Studio dari menu aplikasi.
 
@@ -74,9 +74,14 @@ Di sesi Wayland, layar dan jendela dipilih lewat dialog dari desktop. Dua hal di
 Butuh Windows 10 versi 1903 ke atas, 64-bit.
 
 1. Buka Terminal dan jalankan `winget install Gyan.FFmpeg`.
-2. Unduh `zionly-live-studio.exe`, taruh di folder mana saja, lalu buka.
+2. Unduh `zionly-live-studio-*-windows-x86_64.zip` dari [halaman Releases](https://github.com/zhafrandzaky/zionly-live-studio/releases) dan ekstrak ke folder mana saja.
+3. Buka `zionly-live-studio.exe`.
 
 SmartScreen akan memperingatkan karena berkasnya belum ditandatangani. Pilih "More info", lalu "Run anyway".
+
+## Memperbarui
+
+Bila ada rilis baru, tombol berisi nomor versinya muncul di bilah atas. Unduh dari sana, lalu ulangi langkah pemasangan. Proyek dan pengaturan tidak ikut terhapus. Untuk mengetahuinya, Zionly bertanya ke GitHub setiap kali dibuka. Ini bisa dimatikan di Pengaturan, bagian Versi. Perubahan tiap versi ada di [CHANGELOG.md](CHANGELOG.md).
 
 ## Memulai LIVE di TikTok
 
@@ -104,8 +109,14 @@ cargo run --release
 cargo test --workspace
 ```
 
-Baca [CLAUDE.md](CLAUDE.md) dan [AGENTS.md](AGENTS.md) sebelum mengubah kode, dan [DESIGN.md](DESIGN.md) sebelum mengubah tampilan. Dokumen lain ada di [docs/](docs/).
+Baca [AGENTS.md](AGENTS.md) sebelum mengubah kode, dan [DESIGN.md](DESIGN.md) sebelum mengubah tampilan. Dokumen lain ada di [docs/](docs/).
+
+## Ikut membantu
+
+Laporan bug, hasil uji di perangkat Anda, dan perubahan kode diterima. Mulai dari [CONTRIBUTING.md](CONTRIBUTING.md). Celah keamanan dilaporkan secara tertutup lewat [SECURITY.md](SECURITY.md).
 
 ## Lisensi
 
-Lisensi kode belum ditentukan, jadi semua hak masih pada pemilik repositori. Huruf Plus Jakarta Sans memakai [SIL Open Font License](assets/PlusJakartaSans-OFL.txt). Model pemisah latar berasal dari MediaPipe dengan [lisensi Apache 2.0](assets/model/README.md).
+Zionly Live Studio berlisensi [GPL-3.0](LICENSE). Anda boleh memakai, mempelajari, mengubah, dan membagikannya, juga secara komersial. Bila Anda membagikan versi yang diubah, kodenya harus ikut dibuka dengan lisensi yang sama. Tidak ada jaminan apa pun.
+
+Komponen pihak lain tetap memakai lisensinya sendiri. Huruf Plus Jakarta Sans memakai [SIL Open Font License](assets/PlusJakartaSans-OFL.txt). Model pemisah latar berasal dari MediaPipe dengan [lisensi Apache 2.0](assets/model/README.md), dan server scrcpy juga [Apache 2.0](assets/ponsel/LISENSI.txt). Lisensi pustaka Rust ikut di dalam setiap paket rilis.

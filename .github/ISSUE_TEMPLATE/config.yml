@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Celah keamanan
+    url: https://github.com/zhafrandzaky/zionly-live-studio/security/advisories/new
+    about: Laporkan secara tertutup di sini, jangan lewat formulir lain.

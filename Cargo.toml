@@ -7,6 +7,9 @@ default-members = ["crates/app"]
 version = "0.4.1"
 edition = "2024"
 rust-version = "1.95"
+license = "GPL-3.0-only"
+publish = false
+repository = "https://github.com/zhafrandzaky/zionly-live-studio"
 
 [workspace.dependencies]
 zionly-domain = { path = "crates/domain" }
@@ -20,6 +23,8 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 libc = "0.2"
 log = "0.4"
 parking_lot = "0.13"
+# ring dipilih karena bisa dikompilasi silang ke Windows.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"

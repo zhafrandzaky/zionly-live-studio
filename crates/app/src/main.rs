@@ -18,6 +18,7 @@ mod sidebar;
 mod system;
 mod templates;
 mod theme;
+mod update;
 
 use eframe::egui;
 use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup};
