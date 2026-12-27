@@ -6658,7 +6658,7 @@ dependencies = [
 
 [[package]]
 name = "zionly-browser"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "libc",
@@ -6670,7 +6670,7 @@ dependencies = [
 
 [[package]]
 name = "zionly-domain"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "dirs",
@@ -6681,7 +6681,7 @@ dependencies = [
 
 [[package]]
 name = "zionly-live-studio"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "crossbeam-channel",
@@ -6706,7 +6706,7 @@ dependencies = [
 
 [[package]]
 name = "zionly-media"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "ashpd",
@@ -6740,7 +6740,7 @@ dependencies = [
 
 [[package]]
 name = "zionly-tiktok"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",

@@ -2,7 +2,11 @@
 
 Perubahan yang belum dirilis ditulis paling atas dengan judul "Belum dirilis". Saat nomor versi dinaikkan, judul itu diganti dengan nomornya, dan isinya menjadi catatan rilis di GitHub.
 
-## Belum dirilis
+## 0.6.0
+
+Rilis umum pertama Zionly Live Studio, studio siaran langsung untuk Linux dan Windows. Daftar lengkap kemampuannya ada di [docs/fitur.md](https://github.com/zhafrandzaky/zionly-live-studio/blob/main/docs/fitur.md), dan cara memasangnya di [README](https://github.com/zhafrandzaky/zionly-live-studio#readme).
+
+### Yang baru
 
 - Mikrofon bisa disetel **Hanya suara dekat**, supaya suara orang lain di sekitar Anda tidak ikut masuk. Batasnya diukur dari suara Anda sendiri di Pengaturan audio.
 - Tangkapan layar berjalan di niri dan desktop Wayland lain yang membagikan layar lewat memori GPU. GStreamer tidak lagi dibutuhkan.
@@ -16,6 +20,12 @@ Perubahan yang belum dirilis ditulis paling atas dengan judul "Belum dirilis". S
 - Klik tembus ke game mati lagi setiap jendela mengambang dibuka, dan bisa dimatikan dari panel LIVE.
 - Tombol Buka TikTok membuka LIVE Producer. Sebelumnya yang terbuka halaman penonton.
 - Keterangan memori memisahkan Zionly dari FFmpeg dan peramban.
+
+### Yang perlu diketahui
+
+- Siaran dari komputer butuh stream key dari TikTok, dan tidak semua akun diberi. Akun yang bisa LIVE dari ponsel belum tentu punya.
+- Pembacaan chat dan gift serta pengaturan penonton tidak resmi dari TikTok, dan belum diuji di LIVE sungguhan.
+- Di Windows, aplikasinya baru diuji otomatis. Berkasnya belum ditandatangani, jadi SmartScreen menampilkan peringatan.
 
 ## 0.5.0
 
