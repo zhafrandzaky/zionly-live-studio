@@ -26,18 +26,19 @@ Tutup dan buka lagi Terminal, ekstrak paket Windows, lalu buka `zionly-live-stud
 1. **Panduan awal.** Pilih Dual dan Main game. Pilih kamera dan mikrofon, lalu jalankan uji performa.
 2. **Gambar.** Kamera dan layar muncul di kedua kanvas. Di Wayland, dialog sistem meminta memilih layar.
 3. **Sunting.** Pindah, ubah ukuran, putar, dan potong (Ctrl sambil menarik sisi) sebuah sumber. Tekan Ctrl+Z.
-4. **Suara.** Level mikrofon bergerak saat bicara, dan level Suara komputer bergerak saat memutar musik.
-5. **Gift.** Di panel LIVE, buka ikon pengaturan chat. Di bagian Coba alert, tulis nama gift lalu tekan Kirim. Alert, kotak chat, dan panel menampilkan gambar dan nama gift itu.
-6. **Jendela mengambang.** Tekan ikon jendela di panel LIVE, geser, lalu ubah latarnya lewat Atur.
-7. **Rekam.** Rekam 30 detik, hentikan, lalu putar hasilnya di folder Zionly.
-8. **Latar dan wajah.** Di pengaturan kamera, coba Latar kamera lalu Efek wajah. Masker harus mengikuti kepala.
-9. **Efek dinamis.** Tekan Ctrl+Alt+F untuk memperbesar kamera, lalu tekan lagi untuk kembali.
-10. **Putar ulang.** Nyalakan di Pengaturan, tunggu satu menit, lalu tekan Ulang.
-11. **Ponsel Android**, bila ada. Pasang `adb`, aktifkan Debugging USB di ponsel, sambungkan kabel, tekan Izinkan di ponsel, lalu tambahkan sumber Ponsel Android. Setelah gambarnya muncul, tekan Lepas kabel, lanjut lewat Wi-Fi, lalu cabut kabelnya.
-12. **iPhone**, bila ada. Pasang UxPlay, tambahkan sumber iPhone, lalu di iPhone buka Pusat Kontrol, Pencerminan Layar, dan pilih nama yang tertulis di Pengaturan sumber. Putar iPhone ke samping: gambarnya harus ikut berputar.
-13. **Kamera virtual**, bila perlu. Nyalakan lewat ikon kamera di atas pratinjau, lalu pilih kameranya di aplikasi lain.
-14. **LIVE.** Bila akun punya akses, tekan Mulai LIVE, isi judul, lalu tekan Buka TikTok. Periksa apakah judul terisi dan daftar topik muncul, lalu mulai LIVE dan sambungkan chat. Ini bagian yang paling perlu dicoba, karena belum pernah diuji dengan TikTok sungguhan.
-15. **Atur penonton.** Selama LIVE dan chat tersambung, minta teman berkomentar dari akun lain. Klik komentarnya, pilih Bisukan, login sekali, lalu pilih lamanya di dropdown yang terbuka di menu itu. Pastikan komentar tidak tergeser. Periksa di ponsel teman itu bahwa ia tidak bisa berkomentar, lalu batalkan lewat ikon Kelola penonton. Ulangi untuk Jadikan moderator dan Blokir.
+4. **Suara.** Level mikrofon bergerak saat bicara, dan level Suara komputer bergerak saat memutar musik. Colok headphone, pilih di Dengarkan di pada kotak Hasil akhir, lalu tekan ikon headphone di kanal Mikrofon: suara Anda terdengar di headphone. Rekam sebentar dan pastikan suaranya tidak dobel.
+5. **Overlay dari tautan.** Tambah sumber Halaman web, tempel tautan overlay (misalnya dari Saweria), lalu kirim donasi uji dari situsnya. Gambar dan suaranya muncul, levelnya bergerak di kanalnya sendiri, dan tombol bisunya bekerja.
+6. **Gift.** Di panel LIVE, buka ikon pengaturan chat. Di bagian Coba alert, tulis nama gift lalu tekan Kirim. Alert, kotak chat, dan panel menampilkan gambar dan nama gift itu.
+7. **Jendela mengambang.** Tekan ikon jendela di panel LIVE, geser, lalu ubah latarnya lewat Atur.
+8. **Rekam.** Rekam 30 detik, hentikan, lalu putar hasilnya di folder Zionly.
+9. **Latar dan wajah.** Di pengaturan kamera, coba Latar kamera lalu Efek wajah. Masker harus mengikuti kepala.
+10. **Efek dinamis.** Tekan Ctrl+Alt+F untuk memperbesar kamera, lalu tekan lagi untuk kembali.
+11. **Putar ulang.** Nyalakan di Pengaturan, tunggu satu menit, lalu tekan Ulang.
+12. **Ponsel Android**, bila ada. Pasang `adb`, aktifkan Debugging USB di ponsel, sambungkan kabel, tekan Izinkan di ponsel, lalu tambahkan sumber Ponsel Android. Setelah gambarnya muncul, tekan Lepas kabel, lanjut lewat Wi-Fi, lalu cabut kabelnya.
+13. **iPhone**, bila ada. Pasang UxPlay, tambahkan sumber iPhone, lalu di iPhone buka Pusat Kontrol, Pencerminan Layar, dan pilih nama yang tertulis di Pengaturan sumber. Putar iPhone ke samping: gambarnya harus ikut berputar.
+14. **Kamera virtual**, bila perlu. Nyalakan lewat ikon kamera di atas pratinjau, lalu pilih kameranya di aplikasi lain.
+15. **LIVE.** Bila akun punya akses, tekan Mulai LIVE, isi judul, lalu tekan Buka TikTok. Periksa apakah judul terisi dan daftar topik muncul, lalu mulai LIVE dan sambungkan chat. Ini bagian yang paling perlu dicoba, karena belum pernah diuji dengan TikTok sungguhan.
+16. **Atur penonton.** Selama LIVE dan chat tersambung, minta teman berkomentar dari akun lain. Klik komentarnya, pilih Bisukan, login sekali, lalu pilih lamanya di dropdown yang terbuka di menu itu. Pastikan komentar tidak tergeser. Periksa di ponsel teman itu bahwa ia tidak bisa berkomentar, lalu batalkan lewat ikon Kelola penonton. Ulangi untuk Jadikan moderator dan Blokir.
 
 ## Sudah diuji di mana
 

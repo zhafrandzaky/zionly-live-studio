@@ -250,14 +250,20 @@ fn content(app: &mut App, ui: &mut Ui, i: &mut Item, d: &Devices, fresh: Id) -> 
                 ui.add(Slider::new(angle, 0.0..=360.0).max_decimals(0).suffix("°"));
             });
         }
-        Kind::Web { url, width, height, mute } => {
+        Kind::Web { url, width, height } => {
             address(ui, url, "https://");
             row(ui, "Ukuran", |ui| {
                 ui.add(DragValue::new(width).range(64..=1920));
                 ui.add(DragValue::new(height).range(64..=1920));
             });
-            ui.checkbox(mute, "Bisukan halaman");
-            ui.label(RichText::new("Suara halaman masuk lewat kanal Suara komputer. Halaman web memakai prosesor dan memori lebih banyak daripada widget bawaan.").size(12.0).color(theme::MUTED));
+            ui.label(RichText::new("Tempel tautan overlay, misalnya dari Saweria atau layanan lain yang menyediakannya untuk OBS. Jangan tampilkan tautan ini saat LIVE, karena biasanya memuat kunci akun Anda.").size(12.0).color(theme::MUTED));
+            ui.label(
+                RichText::new(
+                    "Volume dan bisunya ada di mixer. Halaman web memakai prosesor dan memori lebih banyak daripada widget bawaan.",
+                )
+                .size(12.0)
+                .color(theme::MUTED),
+            );
         }
         Kind::Timer { seconds, left_ms, ends_ms, done, style: s } => {
             row(ui, "Durasi", |ui| {

@@ -1,11 +1,11 @@
 use super::{Choice, Portal, args, choice};
-use crate::audio::{ChanBuf, read_f32};
+use crate::audio::{ChanBuf, Defaults, read_f32};
 use crate::ffmpeg;
 use crate::sources::Proc;
 use anyhow::{Context, Result};
 use std::io::{BufReader, Write};
 use std::os::fd::AsRawFd;
-use std::process::Stdio;
+use std::process::{Command, Stdio};
 use std::sync::Arc;
 use x11rb::connection::Connection;
 use x11rb::protocol::randr::ConnectionExt as _;
@@ -258,16 +258,51 @@ pub fn audio_devices() -> Vec<(AudioDevice, String)> {
         (AudioDevice::Mic("default".into()), "Mikrofon bawaan".to_owned()),
         (AudioDevice::Desktop("default".into()), "Suara komputer (bawaan)".to_owned()),
     ];
-    let out = ffmpeg::ffmpeg().args(["-sources", "pulse"]).output();
-    for line in out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default().lines() {
-        // Contoh: "* alsa_input.pci [Nama perangkat] (none)"
-        let line = line.trim_start_matches(['*', ' ']);
-        let Some((id, rest)) = line.split_once(" [") else { continue };
-        let name = rest.rsplit_once(']').map_or(rest, |r| r.0);
-        let dev = if id.ends_with(".monitor") { AudioDevice::Desktop(id.into()) } else { AudioDevice::Mic(id.into()) };
-        v.push((dev, name.to_owned()));
+    for (_, c) in pulse_list("-sources") {
+        let dev = if c.id.ends_with(".monitor") { AudioDevice::Desktop(c.id) } else { AudioDevice::Mic(c.id) };
+        v.push((dev, c.name));
     }
     v
+}
+
+/// Speaker dan headphone yang tersedia.
+pub fn audio_outputs() -> Vec<Choice> {
+    pulse_list("-sinks").into_iter().map(|d| d.1).collect()
+}
+
+pub fn default_audio() -> Defaults {
+    // `pactl` jauh lebih ringan daripada FFmpeg, tetapi tidak selalu terpasang.
+    let info = Command::new("pactl").arg("info").env("LC_ALL", "C").stderr(Stdio::null()).output();
+    if let Ok(o) = info
+        && o.status.success()
+    {
+        return parse_defaults(&String::from_utf8_lossy(&o.stdout));
+    }
+    let first = |ask| pulse_list(ask).into_iter().find(|d| d.0).map(|d| d.1.id);
+    Defaults { mic: first("-sources"), output: first("-sinks") }
+}
+
+fn parse_defaults(info: &str) -> Defaults {
+    let find = |key: &str| info.lines().find_map(|l| l.strip_prefix(key)).map(|v| v.trim().to_owned());
+    Defaults { mic: find("Default Source:"), output: find("Default Sink:") }
+}
+
+/// Nama perangkat keluaran di balik sebuah nama tangkapan.
+pub fn output_of(capture: &str) -> &str {
+    capture.strip_suffix(".monitor").unwrap_or(capture)
+}
+
+/// Daftar perangkat dari server suara. Nilai pertama menandai perangkat bawaan.
+fn pulse_list(ask: &str) -> Vec<(bool, Choice)> {
+    let out = ffmpeg::ffmpeg().args([ask, "pulse"]).output();
+    out.map(|o| String::from_utf8_lossy(&o.stdout).lines().filter_map(pulse_device).collect()).unwrap_or_default()
+}
+
+/// Contoh baris: `* alsa_input.pci [Nama perangkat] (none)`
+fn pulse_device(line: &str) -> Option<(bool, Choice)> {
+    let (id, rest) = line.trim_start_matches(['*', ' ']).split_once(" [")?;
+    let name = rest.rsplit_once(']').map_or(rest, |r| r.0);
+    Some((line.starts_with('*'), choice(id, name)))
 }
 
 /// Mulai merekam satu perangkat audio. Berhenti saat nilai kembalian dibuang.
@@ -299,10 +334,11 @@ pub struct Headphones {
 }
 
 impl Headphones {
-    pub fn open() -> Result<Self> {
+    pub fn open(device: &str) -> Result<Self> {
+        let device = if device.is_empty() { "@DEFAULT_SINK@" } else { device };
         let mut child = ffmpeg::ffmpeg()
             .args(["-fflags", "nobuffer", "-probesize", "32", "-f", "f32le", "-ar", "48000", "-ac", "2", "-i", "pipe:0"])
-            .args(["-f", "pulse", "-buffer_duration", "60", "Zionly"])
+            .args(["-f", "pulse", "-name", "Zionly Live Studio", "-device", device, "-buffer_duration", "60", "Pantauan"])
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -330,6 +366,15 @@ impl Headphones {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_audio_devices() {
+        assert_eq!(pulse_device("* usb.stereo [Headset [USB] Pro] (none)"), Some((true, choice("usb.stereo", "Headset [USB] Pro"))));
+        assert_eq!(pulse_device("  pci.monitor [Monitor of Speaker] (none)"), Some((false, choice("pci.monitor", "Monitor of Speaker"))));
+        assert_eq!(pulse_device("Auto-detected sinks for pulse:"), None);
+        let d = parse_defaults("Server Name: x\nDefault Sink: usb.stereo\nDefault Source: usb.mic\n");
+        assert_eq!((d.output.as_deref(), d.mic.as_deref()), (Some("usb.stereo"), Some("usb.mic")));
+    }
 
     #[test]
     fn reads_capture_size() {

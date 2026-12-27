@@ -331,7 +331,7 @@ fn add_source(app: &mut App, ui: &mut Ui, p: &mut Project) -> Next {
             add = Some((n, Kind::Video { path, looped: true }));
         }
         if source_card(ui, Icon::Globe, "Halaman web", "Overlay lewat tautan") {
-            add = Some((None, Kind::Web { url: String::new(), width: 800, height: 600, mute: false }));
+            add = Some((None, Kind::Web { url: String::new(), width: 800, height: 600 }));
         }
         if source_card(ui, Icon::Text, "Teks", "Judul atau info") {
             add = Some((None, templates::text("Teks baru")));
@@ -726,6 +726,11 @@ fn settings(app: &mut App, ui: &mut Ui, p: &mut Project, t: &mut Testing) -> Nex
         row(ui, "Lama", |ui| {
             ui.add_enabled(s.transition != Transition::Cut, Slider::new(&mut s.transition_ms, 100..=1500).suffix(" ms"));
         });
+        part(ui, "Suara");
+        row(ui, "Dengarkan di", |ui| {
+            crate::mixer::headphones(app, ui, &mut s.headphones, 270.0);
+        });
+        note(ui, "Speaker atau headphone untuk suara yang ikon headphone-nya menyala di mixer. Penonton tetap mendengarnya sekali, juga bila kanal Suara komputer menangkap perangkat yang sama.");
         part(ui, "Jendela chat mengambang");
         row(ui, "Latar", |ui| {
             ui.add(Slider::new(&mut s.chat.float_opacity, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)));
@@ -802,7 +807,9 @@ fn device_name(d: &AudioDevice, list: &[(AudioDevice, String)]) -> String {
 }
 
 fn audio(app: &mut App, ui: &mut Ui, p: &mut Project, id: Id) -> Next {
+    app.find_audio(ui.ctx());
     let list = app.devices.lock().audio.clone();
+    let heard = app.engine.mixer.already_heard.lock().contains(&id);
     let Some(a) = p.audio.iter_mut().find(|a| a.id == id) else { return Next::Close };
     heading(ui, "Pengaturan audio");
     row(ui, "Nama", |ui| {
@@ -825,8 +832,15 @@ fn audio(app: &mut App, ui: &mut Ui, p: &mut Project, id: Id) -> Next {
             .on_hover_text("Membuang suara komputer yang ikut tertangkap mikrofon. Tidak perlu bila memakai headphone.");
     }
     ui.checkbox(&mut a.mono, "Jadikan mono");
-    ui.checkbox(&mut a.monitor, "Dengarkan di headphone");
-    note(ui, "Pakai headphone saat mendengarkan. Suara pantauan juga ikut tertangkap kanal Suara komputer.");
+    if heard {
+        note(ui, "Suara ini sudah terdengar di perangkat yang Anda pakai mendengarkan.");
+    } else {
+        ui.checkbox(&mut a.monitor, "Dengarkan di headphone");
+        note(ui, "Pakai headphone, karena lewat speaker suaranya bisa mendengung.");
+    }
+    row(ui, "Dengarkan di", |ui| {
+        crate::mixer::headphones(app, ui, &mut p.settings.headphones, 270.0);
+    });
     let mut gone = false;
     if p.audio.len() > 1 {
         ui.add_space(6.0);
@@ -875,7 +889,6 @@ fn sounds(app: &mut App, ui: &mut Ui, p: &mut Project) -> Next {
         }
     });
     ui.checkbox(&mut p.settings.hear_effects, "Putar juga di headphone saya");
-    note(ui, "Matikan bila kanal Suara komputer aktif, supaya efek tidak terdengar dua kali oleh penonton.");
     done(ui)
 }
 

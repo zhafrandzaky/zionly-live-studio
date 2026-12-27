@@ -27,7 +27,8 @@ impl Provider for Page {
 
 pub(crate) fn watch(url: &str, stop: &AtomicBool, sink: Sink) -> Result<()> {
     let profile = tempfile::Builder::new().prefix("zionly-live-").tempdir()?;
-    let mut b = Browser::launch(&Options { headless: true, profile: profile.path(), size: (1000, 700), mute: true }, stop)?;
+    let mut b =
+        Browser::launch(&Options { headless: true, profile: profile.path(), size: (1000, 700), mute: true, recordable: None }, stop)?;
     let page = b.first_page()?;
     prepare(&mut b, &page)?;
     b.call(Some(&page), "Page.enable", json!({}))?;

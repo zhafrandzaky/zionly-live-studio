@@ -20,6 +20,7 @@ pub mod sources;
 pub mod text;
 pub mod vcam;
 mod web;
+mod web_sound;
 pub mod widgets;
 
 /// Waktu setempat untuk nama berkas, tanpa karakter yang dilarang Windows.

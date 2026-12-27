@@ -1,5 +1,5 @@
 //! Detak utama: menggambar adegan aktif sekian kali per detik lalu membagikan hasilnya.
-use crate::audio::{Media, MixConfig, Mixer, load_sound};
+use crate::audio::{Effects, Media, MixConfig, Mixer, load_sound};
 use crate::backdrop::{Cutout, Matte};
 use crate::compose::{Layer, compose, crossfade, halvings, needs_prepare, prepare, slide};
 use crate::effects::{Director, Shot};
@@ -126,6 +126,8 @@ pub struct Engine {
     /// Potret kecil tiap adegan, diperbarui selama adegannya aktif.
     pub thumbs: Mutex<HashMap<Id, Preview>>,
     pub errors: Mutex<HashMap<Id, String>>,
+    /// Sumber yang gambarnya jalan tetapi suaranya tidak bisa diambil.
+    pub no_sound: Mutex<HashMap<Id, String>>,
     /// Item yang belum punya gambar sama sekali.
     pub waiting: Mutex<Vec<Id>>,
     pub render_ms: Mutex<f32>,
@@ -232,6 +234,7 @@ impl Engine {
             preview: Mutex::default(),
             thumbs: Mutex::default(),
             errors: Mutex::default(),
+            no_sound: Mutex::default(),
             waiting: Mutex::default(),
             render_ms: Mutex::new(0.0),
             sinks: Arc::default(),
@@ -467,6 +470,7 @@ impl Engine {
         let mut errors = HashMap::new();
         let mut waiting = vec![];
         let mut media = vec![];
+        let mut no_sound = HashMap::new();
         for i in p.scene().items.iter().filter(|i| i.visible) {
             if let Some(s) = sources.slot(i) {
                 if let Some(e) = s.error.lock().clone() {
@@ -475,13 +479,19 @@ impl Engine {
                     waiting.push(i.id);
                 }
                 if i.kind.has_sound() {
-                    media.push(Media { id: i.id, buf: s.audio.clone(), volume: i.volume, muted: i.muted });
+                    media.push(Media { id: i.id, buf: s.audio.clone(), volume: i.volume, muted: i.muted, monitor: i.monitored() });
+                    if let Some(e) = s.no_sound.lock().clone() {
+                        no_sound.insert(i.id, e);
+                    }
                 }
             }
         }
         *self.errors.lock() = errors;
         *self.waiting.lock() = waiting;
-        *self.mixer.config.lock() = MixConfig { inputs: p.audio.clone(), media, hear_effects: p.settings.hear_effects };
+        *self.no_sound.lock() = no_sound;
+        let s = &p.settings;
+        let effects = Effects { volume: s.effects_volume, muted: s.effects_muted, monitor: s.hear_effects };
+        *self.mixer.config.lock() = MixConfig { inputs: p.audio.clone(), media, effects, headphones: s.headphones.clone() };
     }
 
     fn publish_preview(&self, p: &Project, orient: Orientation, canvas: &Canvas, seq: u64, steady: bool) {

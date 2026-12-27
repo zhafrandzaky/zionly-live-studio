@@ -151,7 +151,6 @@ pub enum Kind {
         url: String,
         width: u32,
         height: u32,
-        mute: bool,
     },
     Timer {
         seconds: u64,
@@ -258,7 +257,11 @@ impl Kind {
     pub fn has_sound(&self) -> bool {
         matches!(
             self,
-            Kind::Video { .. } | Kind::Phone { sound: true, .. } | Kind::Iphone { sound: true, .. } | Kind::Network { sound: true, .. }
+            Kind::Video { .. }
+                | Kind::Web { .. }
+                | Kind::Phone { sound: true, .. }
+                | Kind::Iphone { sound: true, .. }
+                | Kind::Network { sound: true, .. }
         )
     }
     /// Ukuran di kanvas mengikuti isinya, bukan bingkai yang tetap.
@@ -474,6 +477,9 @@ pub struct Item {
     pub volume: f32,
     #[serde(default)]
     pub muted: bool,
+    /// Diputar juga di headphone. Kosong berarti mengikuti bawaan jenisnya.
+    #[serde(default)]
+    pub monitor: Option<bool>,
     /// Ukuran terpotong terakhir, untuk menjaga proporsi saat isi berubah.
     #[serde(default)]
     pub seen: Option<(f32, f32)>,
@@ -485,7 +491,24 @@ fn one() -> f32 {
 
 impl Item {
     pub fn new(id: Id, name: String, kind: Kind) -> Self {
-        Self { id, name, kind, look: Look::default(), pose: [None; 2], visible: true, locked: false, volume: 1.0, muted: false, seen: None }
+        Self {
+            id,
+            name,
+            kind,
+            look: Look::default(),
+            pose: [None; 2],
+            visible: true,
+            locked: false,
+            volume: 1.0,
+            muted: false,
+            monitor: None,
+            seen: None,
+        }
+    }
+
+    /// Alert donasi perlu didengar penyiar, sedangkan video dan ponsel baru diputar bila diminta.
+    pub fn monitored(&self) -> bool {
+        self.monitor.unwrap_or(matches!(self.kind, Kind::Web { .. }))
     }
 
     /// Menyesuaikan ke kanvas: `fill` menutup seluruh kanvas dan memotong kelebihannya.
@@ -776,6 +799,10 @@ pub struct Settings {
     pub server: String,
     pub guide: Guide,
     pub hear_effects: bool,
+    pub effects_volume: f32,
+    pub effects_muted: bool,
+    /// Perangkat untuk mendengarkan suara dari Zionly. Kosong berarti bawaan sistem.
+    pub headphones: String,
     pub chat: ChatPrefs,
     pub hotkeys: bool,
     /// Lama fokus dan sorot bertahan dalam detik, atau 0 sampai ditekan lagi.
@@ -813,6 +840,9 @@ impl Default for Settings {
             server: String::new(),
             guide: Guide::Live,
             hear_effects: false,
+            effects_volume: 1.0,
+            effects_muted: false,
+            headphones: String::new(),
             chat: ChatPrefs::default(),
             hotkeys: true,
             effect_hold: 0,
@@ -922,7 +952,9 @@ impl Project {
 
     pub fn load(path: &Path) -> anyhow::Result<Self> {
         let text = std::fs::read_to_string(path)?;
-        let p: Project = serde_json::from_str(&text).context("isi proyek tidak bisa dibaca")?;
+        let mut raw: serde_json::Value = serde_json::from_str(&text).context("isi proyek tidak bisa dibaca")?;
+        mute_old_pages(&mut raw);
+        let p: Project = serde_json::from_value(raw).context("isi proyek tidak bisa dibaca")?;
         anyhow::ensure!(p.version == 1, "versi proyek {} belum didukung", p.version);
         Ok(p.repair())
     }
@@ -936,6 +968,18 @@ impl Project {
         tmp.as_file().sync_all()?;
         tmp.persist(path)?;
         Ok(())
+    }
+}
+
+/// Sampai versi 0.4, halaman web dibisukan di pengaturannya sendiri, bukan di mixer.
+fn mute_old_pages(project: &mut serde_json::Value) {
+    fn list<'a>(v: &'a mut serde_json::Value, key: &str) -> impl Iterator<Item = &'a mut serde_json::Value> {
+        v.get_mut(key).and_then(|l| l.as_array_mut()).into_iter().flatten()
+    }
+    for i in list(project, "scenes").flat_map(|s| list(s, "items")) {
+        if i["kind"]["Web"]["mute"] == true {
+            i["muted"] = true.into();
+        }
     }
 }
 
@@ -974,6 +1018,25 @@ mod tests {
         p.scenes[0].items.push(item(Kind::Text { text: "halo".into(), style: TextStyle::default() }));
         p.save(&path).unwrap();
         assert_eq!(Project::load(&path).unwrap(), p);
+    }
+
+    #[test]
+    fn pages_muted_in_old_projects_stay_muted() {
+        let web = |mute| serde_json::json!({"Web": {"url": "https://contoh.test", "width": 800, "height": 600, "mute": mute}});
+        let mut raw = serde_json::to_value(Project::default()).unwrap();
+        for mute in [true, false] {
+            let mut i = serde_json::to_value(item(Kind::Clock { seconds: true, style: TextStyle::default() })).unwrap();
+            i["kind"] = web(mute);
+            i.as_object_mut().unwrap().remove("monitor");
+            raw["scenes"][0]["items"].as_array_mut().unwrap().push(i);
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("proyek.json");
+        std::fs::write(&path, raw.to_string()).unwrap();
+        let p = Project::load(&path).unwrap();
+        let n = p.scenes[0].items.len();
+        let seen: Vec<_> = p.scenes[0].items[n - 2..].iter().map(|i| (i.muted, i.monitored())).collect();
+        assert_eq!(seen, [(true, true), (false, true)]);
     }
 
     #[test]
